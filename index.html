@@ -417,7 +417,7 @@
         <button class="preset" data-view="overview">空间站全景</button>
         <button class="preset" data-view="earthFocus">地球主体</button>
         <button class="preset" data-view="moon">月亮</button>
-        <button class="preset" data-view="moonSurface">月面</button>
+        <button class="preset" data-view="gateway">月球门户</button>
       </div>
     </section>
   </aside>
@@ -485,6 +485,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 
 /* ============================================================
@@ -3556,11 +3557,11 @@ function createMoonEasterEgg() {
   moonEasterEgg.pointer = new THREE.Vector2();
 
   const onPointerDown = (event) => {
-    if (event.button !== 0 || (cameraMode !== 'moon' && cameraMode !== 'moonSurface')) return;
+    if (event.button !== 0 || cameraMode !== 'moon') return;
     moonEasterEgg.pointerDown = { x: event.clientX, y: event.clientY, time: performance.now() };
   };
   const onPointerUp = (event) => {
-    if (event.button !== 0 || (cameraMode !== 'moon' && cameraMode !== 'moonSurface') || !moonEasterEgg.pointerDown) return;
+    if (event.button !== 0 || cameraMode !== 'moon' || !moonEasterEgg.pointerDown) return;
     const moved = Math.hypot(event.clientX - moonEasterEgg.pointerDown.x, event.clientY - moonEasterEgg.pointerDown.y);
     const elapsedMs = performance.now() - moonEasterEgg.pointerDown.time;
     moonEasterEgg.pointerDown = null;
@@ -3705,6 +3706,365 @@ function disposeMoonEasterEgg() {
 }
 
 createMoonEasterEgg();
+
+/* ============================================================
+   月球门户 Gateway：PPE + HALO，NRHO 近直线晕轨道
+   统一使用地球空间站的 PBR 材质与舱体语言。
+   ============================================================ */
+const gatewaySystem = {
+  pivot: null,
+  display: null,
+  model: null,
+  hit: null,
+  linkAnchor: null,
+  pickRoots: [],
+  phase: 0.28,
+  a: 1100,
+  b: 430,
+  c: 120,
+  speed: 0.0017,
+  nearDir: null,
+  sideDir: null,
+  haloDir: null,
+  lastClickAt: -Infinity,
+  link: null,
+  triangles: 0
+};
+
+function gatewayTriangles(root) {
+  let count = 0;
+  root.traverse((object) => {
+    if (!object.isMesh || !object.geometry) return;
+    const geometry = object.geometry;
+    if (geometry.index) count += geometry.index.count / 3;
+    else if (geometry.attributes?.position) count += geometry.attributes.position.count / 3;
+  });
+  return Math.round(count);
+}
+
+function buildLunarGatewayModel() {
+  const g = new THREE.Group();
+  g.name = 'LunarGateway';
+
+  /* ---- PPE 电源推进舱 ---- */
+  const ppe = new THREE.Group();
+  ppe.position.z = -4.2;
+  g.add(ppe);
+
+  const ppeBody = makeZCylinder(2.05, 2.15, 5.2, 24, materials.hullShade);
+  ppe.add(ppeBody);
+  addTorus(ppe, 2.1, 0.055, 8, 24, materials.goldDark, 0, 0, 2.56);
+  addTorus(ppe, 2.1, 0.055, 8, 24, materials.titanium, 0, 0, -2.55);
+  const ppeGold = makeZCylinder(2.13, 2.13, 0.5, 24, materials.goldFoil);
+  ppeGold.position.z = -0.15;
+  ppe.add(ppeGold);
+
+  for (let i = 0; i < 6; i++) {
+    const angle = i / 6 * Math.PI * 2;
+    addBox(ppe, 0.62, 0.82, 0.1, i % 2 ? materials.hullShade : materials.goldDark,
+      Math.cos(angle) * 2.05, Math.sin(angle) * 2.05, 1.28, { cast: false });
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const angle = i / 4 * Math.PI * 2 + Math.PI / 4;
+    const x = Math.cos(angle) * 1.3;
+    const y = Math.sin(angle) * 1.3;
+    const thruster = addCylinder(ppe, 0.17, 0.34, 0.9, 10, materials.darkMetal, x, y, -2.95, { cast: false });
+    thruster.rotation.x = Math.PI / 2;
+    addTorus(ppe, 0.36, 0.045, 6, 14, materials.titanium, x, y, -3.4);
+  }
+
+  addBox(ppe, 1.45, 0.6, 0.85, materials.titanium, -1.35, 0.7, 1.85, { cast: false });
+  addBox(ppe, 0.55, 0.55, 1.2, materials.goldDark, 1.28, -0.9, -2.0, { cast: false });
+  addBox(ppe, 1.9, 0.18, 0.38, materials.aluminum, 0, -2.05, 1.3, { cast: false });
+
+  /* ---- HALO 居住后勤舱 ---- */
+  const halo = new THREE.Group();
+  halo.position.z = 3.0;
+  g.add(halo);
+
+  const haloBody = makeZCylinder(1.95, 2.02, 4.2, 24, materials.hull);
+  halo.add(haloBody);
+  addTorus(halo, 2.02, 0.06, 8, 24, materials.titanium, 0, 0, 2.1);
+  addTorus(halo, 2.02, 0.06, 8, 24, materials.titanium, 0, 0, -2.1);
+  const haloGold = makeZCylinder(1.99, 1.99, 0.35, 24, materials.goldFoil);
+  haloGold.position.z = 1.45;
+  halo.add(haloGold);
+
+  for (let i = 0; i < 4; i++) {
+    const angle = i / 4 * Math.PI * 2 + Math.PI / 4;
+    addBox(halo, 0.48, 0.28, 0.055, materials.blackMetal,
+      Math.cos(angle) * 1.94, Math.sin(angle) * 1.94, 0.25, { cast: false });
+  }
+  addBox(halo, 0.85, 0.7, 0.08, materials.hullShade, 0, 1.0, 2.08, { cast: false });
+  addTorus(halo, 0.35, 0.05, 6, 16, materials.darkMetal, 0, 1.0, 2.13);
+
+  /* 前端对接口 */
+  const frontPort = addCylinder(halo, 0.82, 0.82, 0.32, 20, materials.darkMetal, 0, 0, 2.25, { cast: false });
+  frontPort.rotation.x = Math.PI / 2;
+  addTorus(halo, 0.9, 0.07, 8, 24, materials.titanium, 0, 0, 2.42);
+  const frontInner = addCylinder(halo, 0.58, 0.58, 0.08, 16, materials.blackMetal, 0, 0, 2.44, { cast: false });
+  frontInner.rotation.x = Math.PI / 2;
+
+  /* 侧面节点对接口 */
+  const sidePort = addCylinder(halo, 0.62, 0.62, 0.3, 16, materials.darkMetal, 2.0, 0.1, 0.0, { cast: false });
+  sidePort.rotation.z = Math.PI / 2;
+  addTorus(halo, 0.66, 0.06, 8, 20, materials.titanium, 2.17, 0.1, 0.0).rotation.y = Math.PI / 2;
+
+  /* ---- 连接舱段 ---- */
+  const tunnel = makeZCylinder(1.1, 1.1, 2.6, 20, materials.hullShade);
+  tunnel.position.z = -0.7;
+  g.add(tunnel);
+  addTorus(g, 1.13, 0.05, 8, 20, materials.goldDark, 0, 0, -1.2);
+  addTorus(g, 1.13, 0.05, 8, 20, materials.titanium, 0, 0, 0.6);
+
+  /* ---- 一对大面积太阳能帆板 ---- */
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Group();
+    wing.position.z = -4.2;
+    g.add(wing);
+    const rootX = side * 2.15;
+    const joint = addCylinder(wing, 0.52, 0.52, 0.72, 14, materials.titanium, rootX, 0, 0, { cast: false });
+    joint.rotation.z = Math.PI / 2;
+    addTorus(wing, 0.55, 0.05, 6, 16, materials.darkMetal, rootX, 0, 0);
+
+    addBeam(wing, new THREE.Vector3(rootX, 0, 0), new THREE.Vector3(side * 5.0, 0, 0), 0.07, materials.aluminum, { cast: false });
+    addBeam(wing, new THREE.Vector3(side * 5.0, -1.9, 0), new THREE.Vector3(side * 5.0, 1.9, 0), 0.05, materials.titanium, { cast: false });
+
+    const panelCenter = side * 8.25;
+    addBox(wing, 0.13, 5.25, 8.6, materials.solarCell, panelCenter, 0, 0, { cast: false, receive: false });
+    addBox(wing, 0.2, 0.13, 8.75, materials.aluminum, panelCenter, 2.68, 0, { cast: false });
+    addBox(wing, 0.2, 0.13, 8.75, materials.aluminum, panelCenter, -2.68, 0, { cast: false });
+    addBox(wing, 0.2, 5.35, 0.13, materials.aluminum, panelCenter, 0, 4.35, { cast: false });
+    addBox(wing, 0.2, 5.35, 0.13, materials.aluminum, panelCenter, 0, -4.35, { cast: false });
+    for (let i = 0; i < 4; i++) {
+      addBox(wing, 0.16, 0.07, 8.5, materials.aluminum, panelCenter, -1.5 + i * 1.0, 0, { cast: false });
+    }
+    addBeam(wing, new THREE.Vector3(side * 5.0, 0, 0), new THREE.Vector3(panelCenter, 0, 0), 0.07, materials.titanium, { cast: false });
+  }
+
+  /* ---- 散热板 ---- */
+  addBox(g, 4.8, 2.4, 0.12, materials.radiator, 0, 3.1, 1.25, { cast: false, receive: false });
+  addBox(g, 5.0, 0.12, 2.6, materials.radiator, 0, 4.35, 1.25, { cast: false, receive: false });
+  for (let i = 0; i < 4; i++) {
+    addBox(g, 4.65, 0.05, 0.11, materials.radiatorFin, 0, 2.15 + i * 0.52, 1.34, { cast: false });
+    addBox(g, 4.65, 0.05, 0.11, materials.radiatorFin, 0, 2.15 + i * 0.52, 1.16, { cast: false });
+  }
+  addBox(g, 0.5, 0.5, 0.8, materials.darkMetal, 0, 2.0, 1.25, { cast: false });
+
+  /* ---- 通信碟形天线 / 链路锚点 ---- */
+  const dish = new THREE.Mesh(
+    new THREE.SphereGeometry(1.15, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.36),
+    materials.polished
+  );
+  dish.position.set(2.25, 1.4, 2.2);
+  dish.rotation.set(0.35, -0.45, -0.25);
+  g.add(dish);
+  addCylinder(g, 0.06, 0.06, 1.25, 6, materials.titanium, 2.45, 1.85, 2.5, { cast: false }).rotation.z = -0.35;
+  const dishFeed = new THREE.Object3D();
+  dishFeed.position.set(2.65, 2.25, 2.9);
+  dishFeed.name = 'gatewayLinkAnchor';
+  g.add(dishFeed);
+
+  /* ---- 简化 Canadarm3 ---- */
+  addCylinder(g, 0.18, 0.22, 0.38, 10, materials.titanium, -2.08, 0.98, 2.25, { cast: false }).rotation.z = Math.PI / 2;
+  addBeam(g, new THREE.Vector3(-2.1, 1.0, 2.25), new THREE.Vector3(-4.15, 2.55, 3.0), 0.085, materials.aluminum, { cast: false });
+  const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), materials.darkMetal);
+  elbow.position.set(-4.15, 2.55, 3.0);
+  g.add(elbow);
+  addBeam(g, new THREE.Vector3(-4.15, 2.55, 3.0), new THREE.Vector3(-3.0, 4.15, 4.2), 0.075, materials.aluminum, { cast: false });
+  addBox(g, 0.35, 0.25, 0.32, materials.goldDark, -3.0, 4.2, 4.25, { cast: false });
+
+  /* ---- 外部桁架、管线和姿控 ---- */
+  addBeam(g, new THREE.Vector3(0, -2.45, -6.2), new THREE.Vector3(0, -2.45, 5.1), 0.065, materials.aluminum, { cast: false });
+  addBeam(g, new THREE.Vector3(-0.55, -2.45, -1.0), new THREE.Vector3(0.55, -2.45, -1.0), 0.045, materials.titanium, { cast: false });
+  addBeam(g, new THREE.Vector3(-0.55, -2.45, 3.8), new THREE.Vector3(0.55, -2.45, 3.8), 0.045, materials.titanium, { cast: false });
+  addBeam(g, new THREE.Vector3(-0.85, -2.22, -5.9), new THREE.Vector3(-0.85, -2.22, 4.8), 0.025, materials.copper, { cast: false });
+  addBeam(g, new THREE.Vector3(0.85, -2.22, -5.9), new THREE.Vector3(0.85, -2.22, 4.8), 0.025, materials.cable, { cast: false });
+
+  for (let i = 0; i < 4; i++) {
+    const angle = i / 4 * Math.PI * 2 + Math.PI / 4;
+    addBox(g, 0.18, 0.18, 0.25, materials.titanium, Math.cos(angle) * 2.02, Math.sin(angle) * 2.02, -6.3, { cast: false });
+  }
+
+  const antenna = addCylinder(g, 0.035, 0.035, 1.1, 5, materials.titanium, -1.5, 2.4, 4.2, { cast: false });
+  antenna.rotation.z = 0.25;
+  addTorus(g, 0.22, 0.035, 5, 12, materials.darkMetal, -1.35, 3.0, 4.2);
+
+  return g;
+}
+
+function createLunarGateway() {
+  const model = buildLunarGatewayModel();
+  const display = new THREE.Group();
+  display.add(model);
+  display.rotation.set(0.16, 0.48, 0.06);
+
+  const pivot = new THREE.Group();
+  pivot.add(display);
+  scene.add(pivot);
+
+  const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(8.2, 8, 6), hitMaterial);
+  hit.position.set(0, 0, -0.6);
+  hit.userData.gateway = true;
+  display.add(hit);
+
+  const nearDir = MOON_DIRECTION.clone().negate().normalize();
+  const sideDir = new THREE.Vector3().crossVectors(nearDir, new THREE.Vector3(0, 1, 0)).normalize();
+  const haloDir = new THREE.Vector3().crossVectors(nearDir, sideDir).normalize();
+
+  gatewaySystem.pivot = pivot;
+  gatewaySystem.display = display;
+  gatewaySystem.model = model;
+  gatewaySystem.hit = hit;
+  gatewaySystem.pickRoots = [model, hit];
+  gatewaySystem.linkAnchor = model.getObjectByName('gatewayLinkAnchor') || null;
+  gatewaySystem.nearDir = nearDir;
+  gatewaySystem.sideDir = sideDir;
+  gatewaySystem.haloDir = haloDir;
+  gatewaySystem.triangles = gatewayTriangles(model);
+
+  model.userData.gateway = true;
+
+  const onPointerDown = (event) => {
+    if (event.button !== 0 || cameraMode !== 'gateway') return;
+    gatewaySystem.pointerDown = { x: event.clientX, y: event.clientY, time: performance.now() };
+  };
+  const onPointerUp = (event) => {
+    if (event.button !== 0 || cameraMode !== 'gateway' || !gatewaySystem.pointerDown) return;
+    const moved = Math.hypot(event.clientX - gatewaySystem.pointerDown.x, event.clientY - gatewaySystem.pointerDown.y);
+    const elapsed = performance.now() - gatewaySystem.pointerDown.time;
+    gatewaySystem.pointerDown = null;
+    if (moved > 7 || elapsed > 700) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(gatewaySystem.pickRoots, true);
+    if (!hits.length) return;
+    let node = hits[0].object;
+    while (node && !node.userData.gateway) node = node.parent;
+    if (node) triggerGatewayLink();
+  };
+  gatewaySystem.onPointerDown = onPointerDown;
+  gatewaySystem.onPointerUp = onPointerUp;
+  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+  updateGatewayOrbit(performance.now());
+}
+
+function updateGatewayOrbit(nowMs) {
+  if (!gatewaySystem.pivot) return;
+  const phase = gatewaySystem.phase + (nowMs / 1000) * gatewaySystem.speed;
+  const moonPos = moon.position;
+  gatewaySystem.pivot.position.copy(moonPos)
+    .addScaledVector(gatewaySystem.nearDir, Math.cos(phase) * gatewaySystem.a)
+    .addScaledVector(gatewaySystem.sideDir, Math.sin(phase) * gatewaySystem.b)
+    .addScaledVector(gatewaySystem.haloDir, Math.sin(phase * 2) * gatewaySystem.c);
+  gatewaySystem.display.rotation.y = 0.48 + Math.sin(phase * 0.35) * 0.05;
+  gatewaySystem.display.rotation.z = 0.06 + Math.sin(phase * 0.28) * 0.02;
+}
+
+function getGatewayView() {
+  const position = new THREE.Vector3();
+  gatewaySystem.display.getWorldPosition(position);
+  const outward = position.clone().sub(moon.position).normalize();
+  const side = new THREE.Vector3().crossVectors(outward, new THREE.Vector3(0, 1, 0)).normalize();
+  const cameraPosition = position.clone()
+    .addScaledVector(outward, 58)
+    .addScaledVector(side, 18)
+    .add(new THREE.Vector3(0, 6, 0));
+  return { position: cameraPosition, target: position.clone() };
+}
+
+function triggerGatewayLink() {
+  const now = performance.now();
+  if (now - gatewaySystem.lastClickAt < 3000) return;
+  gatewaySystem.lastClickAt = now;
+
+  if (gatewaySystem.link) {
+    scene.remove(gatewaySystem.link.line);
+    gatewaySystem.link.line.geometry.dispose();
+    gatewaySystem.link.line.material.dispose();
+    gatewaySystem.link = null;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  const material = new THREE.LineBasicMaterial({
+    color: 0xbfe9df,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+    depthTest: false
+  });
+  const line = new THREE.Line(geometry, material);
+  line.frustumCulled = false;
+  line.renderOrder = 8;
+  scene.add(line);
+
+  gatewaySystem.link = {
+    line,
+    end: now / 1000 + 2.5
+  };
+  showMoonConsoleLog('GATEWAY: Establish link to lunar surface outpost');
+  updateGatewayLink(now);
+}
+
+function updateGatewayLink(nowMs) {
+  const link = gatewaySystem.link;
+  if (!link) return;
+  const now = nowMs / 1000;
+  if (now >= link.end) {
+    scene.remove(link.line);
+    link.line.geometry.dispose();
+    link.line.material.dispose();
+    gatewaySystem.link = null;
+    return;
+  }
+
+  const gatewayAnchor = gatewaySystem.linkAnchor;
+  if (!gatewayAnchor || !moonEasterEgg.site) return;
+  gatewayAnchor.updateMatrixWorld(true);
+  moonEasterEgg.site.updateMatrixWorld(true);
+  const from = gatewayAnchor.getWorldPosition(new THREE.Vector3());
+  const to = moonEasterEgg.site.localToWorld(new THREE.Vector3(0, 1.35, 0));
+  const positions = link.line.geometry.attributes.position.array;
+  positions[0] = from.x; positions[1] = from.y; positions[2] = from.z;
+  positions[3] = to.x; positions[4] = to.y; positions[5] = to.z;
+  link.line.geometry.attributes.position.needsUpdate = true;
+  const remaining = link.end - now;
+  link.line.material.opacity = remaining < 0.55 ? (remaining / 0.55) * 0.62 : 0.62;
+}
+
+function updateLunarGateway(nowMs) {
+  updateGatewayOrbit(nowMs);
+  updateGatewayLink(nowMs);
+}
+
+function exportGatewayGLB() {
+  return new Promise((resolve, reject) => {
+    const exporter = new GLTFExporter();
+    exporter.parse(gatewaySystem.model, (result) => {
+      const blob = new Blob([result], { type: 'model/gltf-binary' });
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    }, reject, { binary: true });
+  });
+}
+
+window.__gatewayExport = exportGatewayGLB;
+window.__gatewayTriangles = () => gatewaySystem.triangles;
+createLunarGateway();
+
 
 lensflare.addElement(new LensflareElement(flareMain, 380, 0, 0xfff0d2));
 lensflare.addElement(new LensflareElement(flareDot, 28, 0.58, 0xffd9a3));
@@ -3955,9 +4315,9 @@ function setCameraMode(mode) {
   } else if (mode === 'moon') {
     controls.minDistance = 500;
     controls.maxDistance = 120000;
-  } else if (mode === 'moonSurface') {
-    controls.minDistance = 8;
-    controls.maxDistance = 220;
+  } else if (mode === 'gateway') {
+    controls.minDistance = 14;
+    controls.maxDistance = 420;
   } else if (mode === 'cabin') {
     controls.minDistance = CABIN_CAMERA_MIN;
     controls.maxDistance = CABIN_CAMERA_MAX;
@@ -3973,18 +4333,6 @@ function getMoonView() {
     position: MOON_DIRECTION.clone().multiplyScalar(2500),
     target: MOON_DIRECTION.clone().multiplyScalar(MOON_VISUAL_DISTANCE)
   };
-}
-
-/* 月面近景机位：把镜头放到彩蛋作业区上空，仍属于月亮/月球模式 */
-function getMoonSurfaceView() {
-  if (!moonEasterEgg.site) return getMoonView();
-  moonEasterEgg.site.updateMatrixWorld(true);
-  const sitePosition = new THREE.Vector3();
-  moonEasterEgg.site.getWorldPosition(sitePosition);
-  /* 从两人正前方观察；距离约为原来的 2 倍，避免斜侧机位。 */
-  const viewPosition = moonEasterEgg.site.localToWorld(new THREE.Vector3(0, 12.6, 36.7));
-  const viewTarget = moonEasterEgg.site.localToWorld(new THREE.Vector3(0, 1.4, 0));
-  return { position: viewPosition, target: viewTarget };
 }
 
 /* 地球主体机位：固定在地球外侧，目标锁定地心，空间站保留为远处小尺度剪影 */
@@ -4388,15 +4736,8 @@ let cameraTransition = null;
 function flyToView(name) {
   if (!name) return;
   exitDialogueMode();
-  /* 月面近景使用月面法线作为相机上方向，避免月面倾斜造成“斜看”感。 */
-  if (name === 'moonSurface' && moonEasterEgg.site) {
-    const moonSurfaceUp = new THREE.Quaternion();
-    moonEasterEgg.site.getWorldQuaternion(moonSurfaceUp);
-    camera.up.set(0, 1, 0).applyQuaternion(moonSurfaceUp).normalize();
-  } else {
-    camera.up.set(0, 1, 0);
-  }
-  moonActive = name === 'moon' || name === 'moonSurface';
+  camera.up.set(0, 1, 0);
+  moonActive = name === 'moon';
   document.body.classList.toggle('moon-active', moonActive);
   let toPosition;
   let toTarget;
@@ -4408,12 +4749,12 @@ function flyToView(name) {
     toTarget = moonView.target;
     toFov = 1.6;
     nextMode = 'moon';
-  } else if (name === 'moonSurface') {
-    const surfaceView = getMoonSurfaceView();
-    toPosition = surfaceView.position;
-    toTarget = surfaceView.target;
-    toFov = 34;
-    nextMode = 'moonSurface';
+  } else if (name === 'gateway') {
+    const gatewayView = getGatewayView();
+    toPosition = gatewayView.position;
+    toTarget = gatewayView.target;
+    toFov = 32;
+    nextMode = 'gateway';
   } else if (name === 'earthFocus') {
     const focus = getEarthFocusView();
     toPosition = focus.position;
@@ -5085,7 +5426,7 @@ function updateCameraAndStation(dt) {
       controls.update();
       if (finishedMode === 'cabin' && !IS_MOBILE) focusScreenInput();
     }
-  } else if (cameraMode === 'earth' || cameraMode === 'moon' || cameraMode === 'moonSurface') {
+  } else if (cameraMode === 'earth' || cameraMode === 'moon' || cameraMode === 'gateway') {
     controls.update();
   } else {
     stationFollowDelta.subVectors(station.position, lastStationPosition);
@@ -5104,6 +5445,7 @@ function animate() {
   updateCameraAndStation(dt);
   updateDebris(dt);
   updateMoonEasterEgg(performance.now());
+  updateLunarGateway(performance.now());
 
   earthSpinGroup.rotation.y += state.earthSpin * dt;
   cloudSpinGroup.rotation.y += state.cloudDrift * dt;

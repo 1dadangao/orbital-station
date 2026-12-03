@@ -1,0 +1,3924 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>近地轨道空间站</title>
+<style>
+  :root{
+    --bg:#000000;
+    --panel:rgba(7,11,13,.76);
+    --panel-solid:#080d10;
+    --line:rgba(194,208,208,.16);
+    --line-strong:rgba(194,208,208,.28);
+    --text:#dbe2df;
+    --muted:#879391;
+    --dim:#596462;
+    --amber:#d6a566;
+    --amber-bright:#f0c38b;
+    --amber-wash:rgba(214,165,102,.12);
+    --danger:#c77c62;
+    --sans:"Avenir Next","Helvetica Neue","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+    --mono:"SFMono-Regular","Cascadia Mono","Roboto Mono","Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{width:100%;height:100%;margin:0}
+  html{background:var(--bg)}
+  body{
+    overflow:hidden;
+    background:#000;
+    color:var(--text);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+  }
+  button,input{font:inherit}
+  button{color:inherit}
+  #app{position:fixed;inset:0;isolation:isolate}
+  #scene{position:absolute;inset:0}
+  #scene canvas{display:block;width:100%;height:100%;cursor:grab;outline:none}
+  #scene canvas:active{cursor:grabbing}
+  .vignette{
+    position:absolute;inset:0;z-index:2;pointer-events:none;
+    background:
+      radial-gradient(circle at 50% 47%, transparent 42%, rgba(0,0,0,.28) 74%, rgba(0,0,0,.68) 100%),
+      linear-gradient(180deg, rgba(0,0,0,.24), transparent 18%, transparent 78%, rgba(0,0,0,.42));
+  }
+
+  /* ---------- mission mark ---------- */
+  .mission{
+    position:absolute;z-index:5;top:28px;left:30px;
+    display:flex;align-items:flex-start;gap:15px;pointer-events:none;
+    isolation:isolate;text-shadow:0 2px 18px rgba(0,0,0,.95),0 1px 3px rgba(0,0,0,.9);
+  }
+  .mission::before{
+    content:"";position:absolute;z-index:-1;inset:-24px -48px -26px -30px;
+    background:radial-gradient(ellipse at 24% 38%, rgba(0,0,0,.7), rgba(0,0,0,.34) 46%, transparent 76%);
+    filter:blur(4px);pointer-events:none;
+  }
+  .mission h1{
+    margin:0;font-size:clamp(22px,2.1vw,31px);font-weight:500;
+    letter-spacing:.12em;line-height:1.15;color:#e7ebe7;
+  }
+  .mission__sub{
+    margin:9px 0 0;color:var(--muted);font-size:12px;letter-spacing:.12em;
+  }
+  .mission__telemetry{
+    display:flex;flex-direction:column;gap:7px;margin-left:22px;padding:8px 0 8px 20px;
+    border-left:1px solid var(--line-strong);font:10px/1.2 var(--mono);letter-spacing:.12em;color:#9ba5a2;
+    align-self:stretch;justify-content:center;
+  }
+  .mission__telemetry span:first-child{color:#a6b0ad}
+  .mission__telemetry i{
+    display:inline-block;width:5px;height:5px;margin-right:7px;border-radius:50%;
+    background:var(--amber);box-shadow:0 0 8px rgba(214,165,102,.6);vertical-align:1px;
+  }
+
+  /* ---------- control console ---------- */
+  .console{
+    position:absolute;z-index:6;top:24px;right:24px;width:304px;
+    max-height:calc(100vh - 48px);overflow:auto;overscroll-behavior:contain;
+    background:
+      linear-gradient(135deg, rgba(255,255,255,.035), transparent 28%),
+      var(--panel);
+    border:1px solid var(--line);
+    box-shadow:0 24px 80px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.035);
+    backdrop-filter:blur(18px) saturate(.9);
+    -webkit-backdrop-filter:blur(18px) saturate(.9);
+    scrollbar-width:thin;scrollbar-color:rgba(214,165,102,.28) transparent;
+  }
+  .console::-webkit-scrollbar{width:4px}
+  .console::-webkit-scrollbar-thumb{background:rgba(214,165,102,.28)}
+  .console__head{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    padding:18px 18px 16px;border-bottom:1px solid var(--line);
+  }
+  .console h2{margin:0;font-size:15px;font-weight:500;letter-spacing:.14em}
+  .status{
+    display:inline-flex;align-items:center;gap:6px;margin-top:3px;
+    color:var(--amber);font:9px/1 var(--mono);letter-spacing:.14em;
+  }
+  .status i{
+    width:5px;height:5px;border-radius:50%;background:var(--amber);
+    box-shadow:0 0 7px rgba(214,165,102,.8);
+  }
+  .console__section{padding:15px 18px 16px;border-bottom:1px solid var(--line)}
+  .console__section:last-child{border-bottom:0;padding-bottom:18px}
+  .section-title{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:11px;color:var(--dim);
+    font:9px/1.2 var(--mono);letter-spacing:.2em;text-transform:uppercase;
+  }
+  .section-title::after{content:"";flex:1;height:1px;margin-left:12px;background:var(--line)}
+  .switch-row{
+    position:relative;display:flex;align-items:center;justify-content:space-between;
+    min-height:31px;gap:12px;cursor:pointer;color:#b9c1bd;font-size:12px;letter-spacing:.04em;
+  }
+  .switch-row input{position:absolute;opacity:0;width:1px;height:1px}
+  .switch{
+    position:relative;width:28px;height:14px;flex:0 0 auto;border:1px solid rgba(194,208,208,.25);
+    background:rgba(255,255,255,.025);transition:background .25s,border-color .25s;
+  }
+  .switch::before{
+    content:"";position:absolute;top:2px;left:2px;width:8px;height:8px;
+    background:#6e7876;transition:transform .25s,background .25s,box-shadow .25s;
+  }
+  .switch-row input:checked + .switch{border-color:rgba(214,165,102,.5);background:var(--amber-wash)}
+  .switch-row input:checked + .switch::before{
+    transform:translateX(14px);background:var(--amber-bright);
+    box-shadow:0 0 8px rgba(214,165,102,.55);
+  }
+  .switch-row input:focus-visible + .switch{outline:1px solid var(--amber-bright);outline-offset:3px}
+  .switch-row:hover{color:#e2e6e2}
+
+  .slider-row{display:block;margin-top:12px}
+  .slider-label{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px;color:#b9c1bd}
+  .slider-label output{font:10px/1 var(--mono);letter-spacing:.05em;color:var(--amber)}
+  input[type="range"]{
+    -webkit-appearance:none;appearance:none;width:100%;height:18px;margin:6px 0 0;
+    background:transparent;cursor:pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track{height:1px;background:rgba(194,208,208,.25)}
+  input[type="range"]::-moz-range-track{height:1px;background:rgba(194,208,208,.25)}
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:9px;height:9px;margin-top:-4px;border:1px solid var(--amber-bright);
+    background:#171a18;box-shadow:0 0 9px rgba(214,165,102,.35);border-radius:50%;
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:8px;height:8px;border:1px solid var(--amber-bright);background:#171a18;
+    box-shadow:0 0 9px rgba(214,165,102,.35);border-radius:50%;
+  }
+  input[type="range"]:focus-visible{outline:1px solid var(--amber);outline-offset:4px}
+
+  .presets{display:grid;gap:6px}
+  .preset{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    width:100%;padding:9px 10px 9px 12px;border:1px solid rgba(194,208,208,.13);
+    background:rgba(255,255,255,.012);font-size:12px;letter-spacing:.05em;text-align:left;
+    cursor:pointer;transition:border-color .2s,background .2s,color .2s;
+  }
+  .preset::after{content:"→";color:var(--dim);font-family:var(--mono);font-size:12px;transition:transform .2s,color .2s}
+  .preset:hover{border-color:rgba(214,165,102,.35);background:var(--amber-wash);color:#f0e9dd}
+  .preset:hover::after{color:var(--amber)}
+  .preset:hover::after{transform:translateX(2px)}
+  .preset:focus-visible{outline:1px solid var(--amber);outline-offset:2px}
+  .preset:active{background:rgba(214,165,102,.18)}
+
+  /* ---------- cabin dialogue ---------- */
+  .dialog-toggle{
+    display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;
+    border:1px solid rgba(159,213,200,.24);background:rgba(159,213,200,.035);
+    cursor:pointer;text-align:left;transition:border-color .25s,background .25s,color .25s;
+  }
+  .dialog-toggle:hover{border-color:rgba(159,213,200,.52);background:rgba(159,213,200,.08)}
+  .dialog-toggle.is-active{border-color:rgba(230,180,110,.72);background:rgba(230,180,110,.1)}
+  .dialog-toggle__icon{
+    display:grid;place-items:center;width:29px;height:29px;flex:0 0 auto;
+    border:1px solid rgba(159,213,200,.3);font-size:14px;line-height:1;
+  }
+  .dialog-toggle.is-active .dialog-toggle__icon{border-color:rgba(230,180,110,.55)}
+  .dialog-toggle__label{display:flex;flex:1;flex-direction:column;gap:4px;font-size:12px;letter-spacing:.08em}
+  .dialog-toggle__lamp{width:5px;height:5px;border-radius:50%;background:#5b6b66;transition:background .25s,box-shadow .25s}
+  .dialog-toggle.is-active .dialog-toggle__lamp{background:var(--amber);box-shadow:0 0 8px rgba(214,165,102,.7)}
+  .dialog-toggle__arrow{color:var(--dim);font-family:var(--mono);transition:color .2s,transform .2s}
+  .dialog-toggle:hover .dialog-toggle__arrow{color:var(--amber);transform:translateX(2px)}
+
+  body.dialogue-active .hint{opacity:0}
+  body.dialogue-active .console,
+  body.moon-active .console{opacity:0;visibility:hidden;pointer-events:none}
+  .console{transition:opacity .28s ease,visibility .28s}
+  .cabin-exit,
+  .moon-exit{
+    position:fixed;z-index:9;top:24px;right:24px;display:none;align-items:center;gap:7px;
+    padding:8px 12px;border:1px solid rgba(159,213,200,.3);background:rgba(5,10,11,.76);
+    color:#adc5bf;font-size:11px;letter-spacing:.1em;cursor:pointer;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    transition:border-color .2s,color .2s,background .2s;
+  }
+  body.dialogue-active .cabin-exit,
+  body.moon-active .moon-exit{display:inline-flex}
+  .cabin-exit:hover,
+  .moon-exit:hover{border-color:rgba(230,180,110,.6);color:var(--amber-bright);background:rgba(230,180,110,.08)}
+  .screen-input{
+    position:fixed;left:50%;bottom:10px;width:2px;height:2px;margin:0;padding:0;border:0;
+    opacity:0;pointer-events:none;font-size:16px;background:transparent;z-index:1;
+  }
+
+  .hint{
+    position:absolute;z-index:5;left:50%;bottom:22px;transform:translateX(-50%);
+    color:#788481;font:9px/1.2 var(--mono);letter-spacing:.13em;white-space:nowrap;
+    pointer-events:none;text-shadow:0 1px 3px #000,0 2px 12px #000;
+  }
+
+  /* ---------- loading ---------- */
+  .loading{
+    position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;background:#000;transition:opacity .8s ease,visibility .8s;
+  }
+  .loading.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+  .loading__orbit{width:34px;height:34px;position:relative}
+  .loading__orbit::before{content:"";position:absolute;inset:0;border:1px solid rgba(214,165,102,.2);border-radius:50%}
+  .loading__orbit::after{
+    content:"";position:absolute;top:50%;left:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;
+    background:var(--amber-bright);box-shadow:0 0 12px rgba(214,165,102,.8);
+    transform-origin:2.5px 2.5px;animation:orbit 2.2s linear infinite;
+  }
+  @keyframes orbit{from{transform:rotate(0) translateX(17px) rotate(0)}to{transform:rotate(360deg) translateX(17px) rotate(-360deg)}}
+  .loading p{margin:0;color:#b9c2bf;font-size:12px;letter-spacing:.18em}
+  .loading span{color:#4f5a58;font:8px/1 var(--mono);letter-spacing:.22em}
+  .loading__line{width:132px;height:1px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:2px}
+  .loading__line::after{content:"";display:block;width:46%;height:100%;background:var(--amber);animation:scan 1.8s ease-in-out infinite}
+  @keyframes scan{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
+
+  @media (max-width: 900px){
+    .mission{top:18px;left:18px}
+    .mission__telemetry{display:none}
+    .console{top:14px;right:14px;width:274px;max-height:calc(100vh - 28px)}
+  }
+  @media (max-width: 640px){
+    .mission{top:14px;left:14px;gap:10px}
+    .mission h1{font-size:18px;letter-spacing:.08em}
+    .mission__sub{font-size:10px;margin-top:6px}
+    .console{width:calc(100vw - 28px);top:auto;bottom:14px;right:14px;max-height:47vh}
+    .console__head{padding:13px 14px 12px}
+    .console__section{padding:11px 14px 12px}
+    .console h2{font-size:13px}
+    .switch-row{min-height:28px;font-size:11px}
+    .slider-row{margin-top:9px}
+    .preset{padding:8px 9px;font-size:11px}
+    .hint{display:none}
+    body.dialogue-active .console{opacity:0;visibility:hidden;pointer-events:none}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <header class="mission">
+    <div>
+      <h1>近地轨道空间站</h1>
+      <p class="mission__sub">环形重力舱 · 连续驻留观测</p>
+    </div>
+    <div class="mission__telemetry" aria-hidden="true">
+      <span><i></i>轨道稳定</span>
+      <span>高度 420 公里</span>
+      <span>倾角 22.0°</span>
+    </div>
+  </header>
+
+  <aside class="console" aria-label="观测控制台">
+    <div class="console__head">
+      <div>
+        <h2>观测控制台</h2>
+      </div>
+      <span class="status"><i></i>在线</span>
+    </div>
+
+    <section class="console__section">
+      <div class="section-title"><span>显示层</span></div>
+      <label class="switch-row"><span>城市灯光</span><input id="toggleCity" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+      <label class="switch-row"><span>云层</span><input id="toggleClouds" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+      <label class="switch-row"><span>星空闪烁</span><input id="toggleTwinkle" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+      <label class="switch-row"><span>太空碎片</span><input id="toggleDebris" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+      <label class="switch-row"><span>镜头眩光</span><input id="toggleFlare" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+    </section>
+
+    <section class="console__section">
+      <div class="section-title"><span>轨道速率</span></div>
+      <label class="slider-row">
+        <span class="slider-label">地球自转<output id="earthValue">0.60×</output></span>
+        <input id="earthSpeed" type="range" min="0" max="2" step="0.01" value="0.60">
+      </label>
+      <label class="slider-row">
+        <span class="slider-label">云层漂移<output id="cloudValue">0.80×</output></span>
+        <input id="cloudSpeed" type="range" min="0" max="2" step="0.01" value="0.80">
+      </label>
+      <label class="slider-row">
+        <span class="slider-label">空间站公转<output id="orbitValue">0.60×</output></span>
+        <input id="orbitSpeed" type="range" min="0" max="2" step="0.01" value="0.60">
+      </label>
+      <label class="slider-row">
+        <span class="slider-label">重力环自转<output id="ringValue">0.55×</output></span>
+        <input id="ringSpeed" type="range" min="0" max="2" step="0.01" value="0.55">
+      </label>
+    </section>
+
+    <section class="console__section">
+      <div class="section-title"><span>舱内通信</span></div>
+      <button class="dialog-toggle" id="openDialog" type="button">
+        <span class="dialog-toggle__icon" aria-hidden="true">🎙</span>
+        <span class="dialog-toggle__label">舱内对话</span>
+        <span class="dialog-toggle__lamp" aria-hidden="true"></span>
+        <span class="dialog-toggle__arrow" aria-hidden="true">→</span>
+      </button>
+    </section>
+
+    <section class="console__section">
+      <div class="section-title"><span>预设机位</span></div>
+      <div class="presets">
+        <button class="preset" data-view="window">主舱舷窗</button>
+        <button class="preset" data-view="overview">空间站全景</button>
+        <button class="preset" data-view="earthFocus">地球主体</button>
+        <button class="preset" data-view="moon">月亮</button>
+      </div>
+    </section>
+  </aside>
+
+  <button class="cabin-exit" id="cabinExit" type="button" aria-label="退出舱内视角">退出舱内 ×</button>
+  <button class="moon-exit" id="moonExit" type="button" aria-label="退出月球视角">退出月球 ×</button>
+  <input id="screenInput" class="screen-input" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="控制台主屏输入">
+
+  <div class="hint">左键旋转 · 滚轮缩放 · 右键平移</div>
+
+  <div class="loading" id="loading">
+    <div class="loading__orbit" aria-hidden="true"></div>
+    <p>同步轨道观测链路</p>
+    <span>轨道遥测链路同步中</span>
+    <div class="loading__line" aria-hidden="true"></div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
+
+/* ============================================================
+   0. 基础常量与状态
+   ============================================================ */
+const TAU = Math.PI * 2;
+const EARTH_RADIUS = 1200;
+const ORBIT_RADIUS = 1500;
+const ORBIT_INCLINATION = THREE.MathUtils.degToRad(22);
+const SUN_DIRECTION = new THREE.Vector3(-0.68, 0.52, 0.28).normalize();
+const IS_MOBILE = window.matchMedia('(max-width: 760px)').matches;
+
+const state = {
+  earthSpin: 0.009,
+  cloudDrift: 0.007,
+  orbitSpeed: 0.0042,
+  ringSpin: 0.11,
+  orbitAngle: 0,
+  twinkle: true,
+  debris: true
+};
+
+const dom = (id) => document.getElementById(id);
+
+/* 可复现随机数，保证场景细节每次打开一致 */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ============================================================
+   1. 渲染器、场景、相机与后期
+   ============================================================ */
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+  alpha: false,
+  stencil: false
+});
+const pixelRatioCap = IS_MOBILE ? 1.5 : 1.75;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x000000, 1);
+dom('scene').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.12, 120000);
+camera.position.set(58, 34, 92);
+
+const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+
+/* 环境反射：自建深空环境球，不引入摄影棚式高光，金属仍有细腻反射 */
+const environmentTexture = makeEnvironmentTexture();
+environmentTexture.mapping = THREE.EquirectangularReflectionMapping;
+environmentTexture.colorSpace = THREE.SRGBColorSpace;
+scene.environment = environmentTexture;
+scene.environmentIntensity = 0.62;
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.055;
+controls.rotateSpeed = 0.55;
+controls.zoomSpeed = 0.72;
+controls.panSpeed = 0.58;
+controls.screenSpacePanning = true;
+controls.minDistance = 7;
+controls.maxDistance = 950;
+controls.target.set(0, 0, 6);
+
+const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
+  type: THREE.HalfFloatType,
+  format: THREE.RGBAFormat,
+  samples: IS_MOBILE ? 0 : 4
+});
+const composer = new EffectComposer(renderer, renderTarget);
+composer.setPixelRatio(renderer.getPixelRatio());
+composer.setSize(window.innerWidth, window.innerHeight);
+
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  IS_MOBILE ? 0.3 : 0.34,
+  0.52,
+  0.9
+);
+const outputPass = new OutputPass();
+composer.addPass(renderPass);
+composer.addPass(bloomPass);
+composer.addPass(outputPass);
+
+/* ============================================================
+   2. 程序化纹理与材质
+   ============================================================ */
+function canvasOf(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+function makeTexture(canvas, {
+  srgb = true,
+  repeatX = 1,
+  repeatY = 1,
+  wrapX = THREE.RepeatWrapping,
+  wrapY = THREE.RepeatWrapping,
+  anisotropy = maxAnisotropy
+} = {}) {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  texture.wrapS = wrapX;
+  texture.wrapT = wrapY;
+  texture.repeat.set(repeatX, repeatY);
+  texture.anisotropy = anisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/* 白色隔热蒙皮：细微拼接板缝、铆钉、轻微污渍。不是塑料高光。 */
+function makeHullTextures() {
+  const canvas = canvasOf(1024, 512);
+  const ctx = canvas.getContext('2d');
+  const rand = mulberry32(81);
+  ctx.fillStyle = '#d7d4c8';
+  ctx.fillRect(0, 0, 1024, 512);
+
+  for (let i = 0; i < 42; i++) {
+    const x = rand() * 1024;
+    const y = rand() * 512;
+    const r = 30 + rand() * 120;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(95,91,80,${0.018 + rand() * 0.025})`);
+    g.addColorStop(1, 'rgba(95,91,80,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  const cellW = 128;
+  const cellH = 64;
+  for (let y = 0; y < 512; y += cellH) {
+    for (let x = 0; x < 1024; x += cellW) {
+      if (rand() < 0.22) {
+        ctx.fillStyle = `rgba(255,255,249,${0.018 + rand() * 0.026})`;
+        ctx.fillRect(x + 3, y + 3, cellW - 6, cellH - 6);
+      }
+      if (rand() < 0.11) {
+        ctx.fillStyle = 'rgba(79,77,67,.035)';
+        ctx.fillRect(x + 8, y + 9, cellW - 16, cellH - 18);
+      }
+      ctx.strokeStyle = 'rgba(63,65,60,.18)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, cellW, cellH);
+      ctx.strokeStyle = 'rgba(255,255,248,.2)';
+      ctx.strokeRect(x + 2.5, y + 2.5, cellW - 4, cellH - 4);
+    }
+  }
+
+  for (let x = 0; x < 1024; x += 128) {
+    for (let y = 0; y < 512; y += 64) {
+      for (let i = 0; i < 4; i++) {
+        const rx = x + 16 + i * 30;
+        const ry = y + 13;
+        ctx.fillStyle = 'rgba(49,52,48,.34)';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 1.6, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,247,.28)';
+        ctx.beginPath();
+        ctx.arc(rx - 0.4, ry - 0.4, 0.7, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+
+  for (let i = 0; i < 380; i++) {
+    ctx.fillStyle = `rgba(31,33,30,${0.006 + rand() * 0.02})`;
+    ctx.fillRect(rand() * 1024, rand() * 512, 1 + rand() * 5, 1 + rand() * 2);
+  }
+
+  const map = makeTexture(canvas, { repeatX: 3, repeatY: 1.4 });
+  const bump = makeTexture(canvas, { srgb: false, repeatX: 3, repeatY: 1.4 });
+  return { map, bump };
+}
+
+/* 金色多层隔热箔：皱褶只进入 bump 与粗糙度，不污染固有色。 */
+function makeFoilTexture() {
+  const canvas = canvasOf(512, 512);
+  const ctx = canvas.getContext('2d');
+  const rand = mulberry32(114);
+  ctx.fillStyle = '#848484';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const len = 5 + rand() * 42;
+    const angle = rand() * TAU;
+    ctx.strokeStyle = rand() > 0.5 ? `rgba(255,255,255,${0.025 + rand() * 0.09})` : `rgba(0,0,0,${0.025 + rand() * 0.1})`;
+    ctx.lineWidth = 0.6 + rand() * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 70; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const r = 10 + rand() * 45;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(255,255,255,${rand() * 0.08})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  return makeTexture(canvas, { srgb: false, repeatX: 3, repeatY: 2 });
+}
+
+/* 光伏板：深色单晶硅片 + 银色汇流条 + 模块分格，与铝框形成明确材质对比 */
+function makeSolarTexture() {
+  const canvas = canvasOf(1024, 1024);
+  const ctx = canvas.getContext('2d');
+  const rand = mulberry32(901);
+  ctx.fillStyle = '#071017';
+  ctx.fillRect(0, 0, 1024, 1024);
+  const cols = 16;
+  const rows = 16;
+  const cw = 1024 / cols;
+  const ch = 1024 / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = c * cw + 3;
+      const y = r * ch + 3;
+      const tint = 10 + Math.floor(rand() * 10);
+      ctx.fillStyle = `rgb(${tint - 2},${tint + 12},${tint + 22})`;
+      ctx.fillRect(x, y, cw - 6, ch - 6);
+      const g = ctx.createLinearGradient(x, y, x + cw, y + ch);
+      g.addColorStop(0, 'rgba(255,255,255,.06)');
+      g.addColorStop(0.45, 'rgba(255,255,255,0)');
+      g.addColorStop(1, 'rgba(0,0,0,.14)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, cw - 6, ch - 6);
+      ctx.strokeStyle = 'rgba(135,153,161,.32)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, cw - 7, ch - 7);
+      for (let f = 1; f < 5; f++) {
+        ctx.strokeStyle = 'rgba(154,169,175,.13)';
+        ctx.beginPath();
+        ctx.moveTo(x + 1, y + (ch - 6) * f / 5);
+        ctx.lineTo(x + cw - 7, y + (ch - 6) * f / 5);
+        ctx.stroke();
+      }
+    }
+  }
+  for (let c = 0; c <= cols; c++) {
+    ctx.strokeStyle = c % 4 === 0 ? 'rgba(177,190,192,.44)' : 'rgba(82,100,107,.36)';
+    ctx.lineWidth = c % 4 === 0 ? 3 : 1;
+    ctx.beginPath();
+    ctx.moveTo(c * cw, 0);
+    ctx.lineTo(c * cw, 1024);
+    ctx.stroke();
+  }
+  for (let r = 0; r <= rows; r++) {
+    ctx.strokeStyle = r % 4 === 0 ? 'rgba(177,190,192,.48)' : 'rgba(82,100,107,.34)';
+    ctx.lineWidth = r % 4 === 0 ? 4 : 1;
+    ctx.beginPath();
+    ctx.moveTo(0, r * ch);
+    ctx.lineTo(1024, r * ch);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#7f8d8e';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(6, 6, 1012, 1012);
+  return makeTexture(canvas, { repeatX: 1, repeatY: 1 });
+}
+
+/* 舱内仪表屏：暖白与琥珀为主，少量青绿色状态码 */
+function makeScreenTexture(variant = 0) {
+  const canvas = canvasOf(512, 256);
+  const ctx = canvas.getContext('2d');
+  const rand = mulberry32(300 + variant * 17);
+  ctx.fillStyle = '#030709';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = 'rgba(5,20,24,.9)';
+  ctx.fillRect(10, 10, 492, 236);
+  ctx.strokeStyle = 'rgba(146,191,182,.42)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(10.5, 10.5, 491, 235);
+
+  ctx.fillStyle = 'rgba(218,169,106,.92)';
+  ctx.font = '11px "SFMono-Regular", monospace';
+  ctx.fillText(variant === 1 ? 'ECLSS / CABIN LOOP' : 'ATTITUDE / ORBITAL TRACK', 24, 34);
+  ctx.fillStyle = 'rgba(139,180,171,.55)';
+  ctx.fillText('LEO-07  ·  SEG C2', 326, 34);
+
+  ctx.strokeStyle = 'rgba(141,184,175,.22)';
+  ctx.beginPath();
+  ctx.moveTo(22, 47.5);
+  ctx.lineTo(490, 47.5);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(179,220,209,.92)';
+  ctx.font = '22px "SFMono-Regular", monospace';
+  ctx.fillText(variant === 1 ? 'O₂  20.9 %' : 'PITCH  +00.42°', 26, 82);
+  ctx.fillStyle = 'rgba(218,169,106,.92)';
+  ctx.font = '11px "SFMono-Regular", monospace';
+  ctx.fillText(variant === 1 ? 'PRESS 101.3 kPa' : 'YAW    −01.18°', 26, 105);
+
+  const graph = variant === 1 ? 'rgba(111,190,173,.9)' : 'rgba(218,169,106,.9)';
+  ctx.strokeStyle = graph;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i < 58; i++) {
+    const x = 26 + i * 7.6;
+    const y = 150 + Math.sin(i * 0.37 + variant) * 2.5 + (rand() - 0.5) * 12;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(218,169,106,.14)';
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(26, 125 + i * 22.5);
+    ctx.lineTo(468, 125 + i * 22.5);
+    ctx.stroke();
+  }
+
+  const labels = variant === 1
+    ? ['CO₂ 0.31', 'HUM 42%', 'TEMP 21.4', 'FAN 78%']
+    : ['ALT 420.1', 'VEL 7.66', 'β 31.4°', 'PWR 12.8'];
+  ctx.font = '9px "SFMono-Regular", monospace';
+  labels.forEach((label, i) => {
+    ctx.fillStyle = i === 3 ? 'rgba(218,169,106,.96)' : 'rgba(143,180,172,.78)';
+    ctx.fillText(label, 26 + i * 116, 228);
+  });
+
+  for (let i = 0; i < 12; i++) {
+    const on = rand() > 0.35;
+    ctx.fillStyle = on ? 'rgba(218,169,106,.8)' : 'rgba(87,112,108,.5)';
+    ctx.fillRect(378 + (i % 6) * 16, 61 + Math.floor(i / 6) * 12, 8, 3);
+  }
+  return makeTexture(canvas, { repeatX: 1, repeatY: 1 });
+}
+
+function makeWarningTexture() {
+  const canvas = canvasOf(256, 64);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#b99a5f';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#191b18';
+  for (let x = -64; x < 320; x += 42) {
+    ctx.beginPath();
+    ctx.moveTo(x, 64);
+    ctx.lineTo(x + 30, 0);
+    ctx.lineTo(x + 48, 0);
+    ctx.lineTo(x + 18, 64);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,.22)';
+  ctx.fillRect(0, 0, 5, 64);
+  ctx.fillRect(251, 0, 5, 64);
+  return makeTexture(canvas, { repeatX: 1, repeatY: 1, wrapX: THREE.ClampToEdgeWrapping, wrapY: THREE.ClampToEdgeWrapping });
+}
+
+function makeLabelTexture(text, sub) {
+  const canvas = canvasOf(512, 128);
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 512, 128);
+  ctx.fillStyle = 'rgba(22,25,23,.9)';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = 'rgba(213,196,159,.55)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, 506, 122);
+  ctx.fillStyle = '#d9d4c4';
+  ctx.font = '34px "SFMono-Regular", monospace';
+  ctx.fillText(text, 26, 58);
+  ctx.fillStyle = 'rgba(214,165,102,.9)';
+  ctx.font = '15px "SFMono-Regular", monospace';
+  ctx.fillText(sub, 28, 92);
+  return makeTexture(canvas, { repeatX: 1, repeatY: 1, wrapX: THREE.ClampToEdgeWrapping, wrapY: THREE.ClampToEdgeWrapping });
+}
+
+/* 深空环境贴图：黑底 + 极弱冷灰反照 + 一小块太阳高光，避免金属发死 */
+function makeEnvironmentTexture() {
+  const canvas = canvasOf(1024, 512);
+  const ctx = canvas.getContext('2d');
+  const bg = ctx.createLinearGradient(0, 0, 0, 512);
+  bg.addColorStop(0, '#000000');
+  bg.addColorStop(0.46, '#03070b');
+  bg.addColorStop(0.58, '#09131b');
+  bg.addColorStop(0.72, '#05090d');
+  bg.addColorStop(1, '#010203');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  const sun = ctx.createRadialGradient(236, 174, 0, 236, 174, 132);
+  sun.addColorStop(0, 'rgba(255,248,226,1)');
+  sun.addColorStop(0.035, 'rgba(255,239,205,.92)');
+  sun.addColorStop(0.12, 'rgba(255,222,174,.25)');
+  sun.addColorStop(1, 'rgba(255,210,150,0)');
+  ctx.fillStyle = sun;
+  ctx.fillRect(80, 18, 312, 312);
+
+  const earthGlow = ctx.createRadialGradient(512, 470, 0, 512, 470, 440);
+  earthGlow.addColorStop(0, 'rgba(96,142,171,.2)');
+  earthGlow.addColorStop(0.38, 'rgba(54,89,111,.08)');
+  earthGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = earthGlow;
+  ctx.fillRect(0, 170, 1024, 342);
+
+  for (let i = 0; i < 160; i++) {
+    const rand = mulberry32(i * 23 + 4);
+    ctx.fillStyle = `rgba(210,226,232,${0.08 + rand() * 0.16})`;
+    ctx.fillRect(rand() * 1024, 30 + rand() * 300, 1, 1);
+  }
+  return makeTexture(canvas, { srgb: true, wrapX: THREE.RepeatWrapping, wrapY: THREE.ClampToEdgeWrapping });
+}
+
+/* 太阳眩光纹理 */
+function makeFlareTexture(style) {
+  const size = 256;
+  const canvas = canvasOf(size, size);
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2;
+  const cy = size / 2;
+
+  if (style === 'ring') {
+    const g = ctx.createRadialGradient(cx, cy, size * 0.18, cx, cy, size * 0.47);
+    g.addColorStop(0, 'rgba(255,220,175,0)');
+    g.addColorStop(0.58, 'rgba(255,218,171,0)');
+    g.addColorStop(0.82, 'rgba(255,211,159,.28)');
+    g.addColorStop(0.9, 'rgba(255,231,197,.5)');
+    g.addColorStop(0.97, 'rgba(255,203,142,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(255,227,190,.38)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.415, 0, TAU);
+    ctx.stroke();
+  } else if (style === 'dot') {
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 0.48);
+    g.addColorStop(0, 'rgba(255,250,236,.95)');
+    g.addColorStop(0.16, 'rgba(255,224,177,.5)');
+    g.addColorStop(0.52, 'rgba(255,186,112,.11)');
+    g.addColorStop(1, 'rgba(255,170,90,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  } else {
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 0.5);
+    g.addColorStop(0, 'rgba(255,252,243,1)');
+    g.addColorStop(0.055, 'rgba(255,244,220,.96)');
+    g.addColorStop(0.15, 'rgba(255,218,160,.38)');
+    g.addColorStop(0.38, 'rgba(255,190,118,.09)');
+    g.addColorStop(1, 'rgba(255,160,80,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(255,227,186,.18)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(i / 6 * TAU) * size * 0.44, cy + Math.sin(i / 6 * TAU) * size * 0.44);
+      ctx.stroke();
+    }
+  }
+  return makeTexture(canvas, { repeatX: 1, repeatY: 1, wrapX: THREE.ClampToEdgeWrapping, wrapY: THREE.ClampToEdgeWrapping });
+}
+
+/* ============================================================
+   3. 程序化地球降级纹理（网络不可用时立即接管）
+   ============================================================ */
+function makeFallbackEarthTextures() {
+  /* 昼面 */
+  const dayCanvas = canvasOf(1024, 512);
+  const dctx = dayCanvas.getContext('2d');
+  const rand = mulberry32(510);
+  const ocean = dctx.createLinearGradient(0, 0, 0, 512);
+  ocean.addColorStop(0, '#12314b');
+  ocean.addColorStop(0.42, '#1c4b68');
+  ocean.addColorStop(0.65, '#17435f');
+  ocean.addColorStop(1, '#102b43');
+  dctx.fillStyle = ocean;
+  dctx.fillRect(0, 0, 1024, 512);
+
+  const landColors = ['#4a5940', '#6f6b4c', '#7e744d', '#3f5441', '#8a7b57'];
+  for (let c = 0; c < 20; c++) {
+    const cx = rand() * 1024;
+    const cy = 70 + rand() * 370;
+    const scale = 0.5 + rand() * 1.4;
+    const color = landColors[Math.floor(rand() * landColors.length)];
+    for (let i = 0; i < 38; i++) {
+      const x = cx + (rand() - 0.5) * 210 * scale;
+      const y = cy + (rand() - 0.5) * 90 * scale;
+      dctx.fillStyle = color;
+      dctx.globalAlpha = 0.6 + rand() * 0.4;
+      dctx.beginPath();
+      dctx.ellipse(x, y, 12 + rand() * 48 * scale, 8 + rand() * 28 * scale, rand() * TAU, 0, TAU);
+      dctx.fill();
+    }
+  }
+  dctx.globalAlpha = 1;
+
+  for (let i = 0; i < 2400; i++) {
+    dctx.fillStyle = `rgba(255,255,255,${rand() * 0.08})`;
+    dctx.fillRect(rand() * 1024, rand() * 512, 1, 1);
+  }
+  const capTop = dctx.createLinearGradient(0, 0, 0, 60);
+  capTop.addColorStop(0, 'rgba(244,248,248,.95)');
+  capTop.addColorStop(1, 'rgba(244,248,248,0)');
+  dctx.fillStyle = capTop;
+  dctx.fillRect(0, 0, 1024, 60);
+  const capBottom = dctx.createLinearGradient(0, 512, 0, 438);
+  capBottom.addColorStop(0, 'rgba(242,248,249,.92)');
+  capBottom.addColorStop(1, 'rgba(242,248,249,0)');
+  dctx.fillStyle = capBottom;
+  dctx.fillRect(0, 438, 1024, 74);
+
+  /* 夜面城市光 */
+  const nightCanvas = canvasOf(1024, 512);
+  const nctx = nightCanvas.getContext('2d');
+  nctx.fillStyle = '#010203';
+  nctx.fillRect(0, 0, 1024, 512);
+  nctx.globalCompositeOperation = 'lighter';
+  const nrand = mulberry32(88);
+  for (let c = 0; c < 110; c++) {
+    const cx = nrand() * 1024;
+    const cy = 50 + nrand() * 412;
+    const count = 4 + Math.floor(nrand() * 24);
+    const spread = 8 + nrand() * 55;
+    for (let i = 0; i < count; i++) {
+      const x = cx + (nrand() - 0.5) * spread * 2;
+      const y = cy + (nrand() - 0.5) * spread;
+      const r = 0.4 + nrand() * 1.4;
+      const g = nctx.createRadialGradient(x, y, 0, x, y, r * 5);
+      g.addColorStop(0, 'rgba(255,209,132,.85)');
+      g.addColorStop(0.24, 'rgba(255,166,74,.4)');
+      g.addColorStop(1, 'rgba(255,128,40,0)');
+      nctx.fillStyle = g;
+      nctx.fillRect(x - r * 5, y - r * 5, r * 10, r * 10);
+    }
+  }
+  nctx.globalCompositeOperation = 'source-over';
+
+  /* 云层：白云 + 黑底，作为颜色与 alpha 共用 */
+  const cloudCanvas = canvasOf(1024, 512);
+  const cctx = cloudCanvas.getContext('2d');
+  const crand = mulberry32(703);
+  cctx.fillStyle = '#000';
+  cctx.fillRect(0, 0, 1024, 512);
+  for (let band = 0; band < 16; band++) {
+    const baseY = 45 + crand() * 420;
+    for (let i = 0; i < 26; i++) {
+      const x = crand() * 1024;
+      const y = baseY + (crand() - 0.5) * 44;
+      const r = 16 + crand() * 58;
+      const g = cctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,255,255,${0.14 + crand() * 0.3})`);
+      g.addColorStop(0.45, `rgba(238,243,242,${0.08 + crand() * 0.15})`);
+      g.addColorStop(1, 'rgba(210,222,223,0)');
+      cctx.fillStyle = g;
+      cctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+
+  return {
+    day: makeTexture(dayCanvas, { repeatX: 1, repeatY: 1, wrapX: THREE.RepeatWrapping, wrapY: THREE.ClampToEdgeWrapping }),
+    night: makeTexture(nightCanvas, { repeatX: 1, repeatY: 1, wrapX: THREE.RepeatWrapping, wrapY: THREE.ClampToEdgeWrapping }),
+    clouds: makeTexture(cloudCanvas, { repeatX: 1, repeatY: 1, wrapX: THREE.RepeatWrapping, wrapY: THREE.ClampToEdgeWrapping })
+  };
+}
+
+/* NASA Visible Earth 优先；超时或跨域失败时回退到 three.js 稳定镜像 */
+const EARTH_TEXTURE_SOURCES = {
+  day: [
+    'https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57752/land_ocean_ice_2048.png',
+    'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r165/examples/textures/planets/earth_atmos_4096.jpg'
+  ],
+  night: [
+    'https://eoimages.gsfc.nasa.gov/images/imagerecords/79000/79765/dnb_land_ocean_ice.2012.3600x1800.jpg',
+    'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r165/examples/textures/planets/earth_lights_2048.png'
+  ],
+  clouds: [
+    'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r165/examples/textures/planets/earth_clouds_2048.png',
+    'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r165/examples/textures/planets/earth_clouds_1024.png'
+  ]
+};
+
+function loadImageTexture(url, timeoutMs = 2600) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.decoding = 'async';
+    let finished = false;
+    const timer = window.setTimeout(() => {
+      if (finished) return;
+      finished = true;
+      image.src = '';
+      reject(new Error(`texture timeout: ${url}`));
+    }, timeoutMs);
+    image.onload = () => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      const texture = new THREE.Texture(image);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.anisotropy = maxAnisotropy;
+      texture.needsUpdate = true;
+      resolve(texture);
+    };
+    image.onerror = () => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      reject(new Error(`texture failed: ${url}`));
+    };
+    image.src = url;
+  });
+}
+
+async function loadFirstTexture(urls, { preferredTimeout = 2400, fallbackTimeout = 12000 } = {}) {
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i];
+    try {
+      /* 首选 NASA 源只等 2.4 秒；不可达时立即切换到更稳定的 CDN 镜像。 */
+      return await loadImageTexture(url, i === 0 ? preferredTimeout : fallbackTimeout);
+    } catch (error) {
+      console.warn('[earth] texture source unavailable:', url);
+    }
+  }
+  return null;
+}
+
+/* ============================================================
+   4. 主材质库（PBR 参数按真实材料分工）
+   ============================================================ */
+const hullTextures = makeHullTextures();
+const foilBump = makeFoilTexture();
+const solarTexture = makeSolarTexture();
+const screenTextureA = makeScreenTexture(0);
+const screenTextureB = makeScreenTexture(1);
+const warningTexture = makeWarningTexture();
+
+const materials = {
+  hull: new THREE.MeshStandardMaterial({
+    color: 0xf8f7f1,
+    map: hullTextures.map,
+    bumpMap: hullTextures.bump,
+    bumpScale: 0.028,
+    metalness: 0.1,
+    roughness: 0.55,
+    envMapIntensity: 0.85
+  }),
+  hullShade: new THREE.MeshStandardMaterial({
+    color: 0xe2e0d8,
+    map: hullTextures.map,
+    bumpMap: hullTextures.bump,
+    bumpScale: 0.03,
+    metalness: 0.16,
+    roughness: 0.52,
+    envMapIntensity: 0.8
+  }),
+  aluminum: new THREE.MeshStandardMaterial({
+    color: 0xa9afb0,
+    metalness: 0.76,
+    roughness: 0.34,
+    envMapIntensity: 0.95
+  }),
+  titanium: new THREE.MeshStandardMaterial({
+    color: 0x737b7e,
+    metalness: 0.82,
+    roughness: 0.31,
+    envMapIntensity: 1.0
+  }),
+  darkMetal: new THREE.MeshStandardMaterial({
+    color: 0x252b2d,
+    metalness: 0.78,
+    roughness: 0.36,
+    envMapIntensity: 0.8
+  }),
+  blackMetal: new THREE.MeshStandardMaterial({
+    color: 0x0b0e10,
+    metalness: 0.45,
+    roughness: 0.58,
+    envMapIntensity: 0.55
+  }),
+  polished: new THREE.MeshStandardMaterial({
+    color: 0xd2d7d7,
+    metalness: 0.9,
+    roughness: 0.18,
+    envMapIntensity: 1.15
+  }),
+  goldFoil: new THREE.MeshStandardMaterial({
+    color: 0xc3974b,
+    metalness: 0.65,
+    roughness: 0.4,
+    bumpMap: foilBump,
+    bumpScale: 0.045,
+    envMapIntensity: 1.0
+  }),
+  goldDark: new THREE.MeshStandardMaterial({
+    color: 0x8e6a36,
+    metalness: 0.68,
+    roughness: 0.42,
+    bumpMap: foilBump,
+    bumpScale: 0.035,
+    envMapIntensity: 0.9
+  }),
+  radiator: new THREE.MeshStandardMaterial({
+    color: 0xd9dddd,
+    metalness: 0.36,
+    roughness: 0.43,
+    envMapIntensity: 0.85
+  }),
+  radiatorFin: new THREE.MeshStandardMaterial({
+    color: 0x9aa3a5,
+    metalness: 0.62,
+    roughness: 0.35,
+    envMapIntensity: 0.9
+  }),
+  solarCell: new THREE.MeshStandardMaterial({
+    color: 0x9aa9ae,
+    map: solarTexture,
+    metalness: 0.64,
+    roughness: 0.31,
+    envMapIntensity: 1.1
+  }),
+  copper: new THREE.MeshStandardMaterial({
+    color: 0x9e6b44,
+    metalness: 0.78,
+    roughness: 0.32,
+    envMapIntensity: 0.9
+  }),
+  cable: new THREE.MeshStandardMaterial({
+    color: 0x14191a,
+    metalness: 0.3,
+    roughness: 0.65
+  }),
+  glass: new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    metalness: 0.0,
+    roughness: 0.035,
+    transmission: 1.0,
+    thickness: 0.35,
+    ior: 1.45,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.035,
+    envMapIntensity: 0.7,
+    transparent: false,
+    side: THREE.FrontSide
+  }),
+  glassDark: new THREE.MeshPhysicalMaterial({
+    color: 0xe7e7e7,
+    metalness: 0.0,
+    roughness: 0.08,
+    transmission: 0.92,
+    thickness: 0.18,
+    ior: 1.45,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 0.6,
+    transparent: false,
+    side: THREE.FrontSide
+  }),
+  screenA: new THREE.MeshStandardMaterial({
+    color: 0x1b2222,
+    map: screenTextureA,
+    emissive: 0xffffff,
+    emissiveMap: screenTextureA,
+    emissiveIntensity: 3.0,
+    metalness: 0.15,
+    roughness: 0.36
+  }),
+  screenB: new THREE.MeshStandardMaterial({
+    color: 0x1b2222,
+    map: screenTextureB,
+    emissive: 0xffffff,
+    emissiveMap: screenTextureB,
+    emissiveIntensity: 2.8,
+    metalness: 0.15,
+    roughness: 0.36
+  }),
+  lamp: new THREE.MeshStandardMaterial({
+    color: 0x1b1711,
+    emissive: 0xffd7a0,
+    emissiveIntensity: 4.6,
+    roughness: 0.5
+  }),
+  lampSoft: new THREE.MeshStandardMaterial({
+    color: 0x151411,
+    emissive: 0xffc98e,
+    emissiveIntensity: 2.5,
+    roughness: 0.55
+  }),
+  warning: new THREE.MeshBasicMaterial({ map: warningTexture, toneMapped: false }),
+  label: new THREE.MeshBasicMaterial({
+    map: makeLabelTexture('LEO-07', 'ORBITAL RESEARCH PLATFORM'),
+    transparent: true,
+    toneMapped: false
+  }),
+  black: new THREE.MeshStandardMaterial({ color: 0x050708, metalness: 0.2, roughness: 0.7 })
+};
+
+/* ============================================================
+   5. 几何辅助函数
+   ============================================================ */
+const unitBoxGeometry = new THREE.BoxGeometry(1, 1, 1);
+const beamGeometry = new THREE.CylinderGeometry(1, 1, 1, 7, 1, false);
+const boltGeometry = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false);
+const UP = new THREE.Vector3(0, 1, 0);
+
+function addBox(parent, w, h, d, material, x, y, z, { cast = true, receive = true } = {}) {
+  const mesh = new THREE.Mesh(unitBoxGeometry, material);
+  mesh.scale.set(w, h, d);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = cast;
+  mesh.receiveShadow = receive;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addCylinder(parent, radiusTop, radiusBottom, height, radialSegments, material, x, y, z, {
+  cast = true,
+  receive = true,
+  openEnded = false
+} = {}) {
+  const geometry = new THREE.CylinderGeometry(radiusTop, radiusBottom, height, radialSegments, 1, openEnded);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = cast;
+  mesh.receiveShadow = receive;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addTorus(parent, radius, tube, radialSegments, tubularSegments, material, x, y, z, {
+  cast = true,
+  receive = true
+} = {}) {
+  const geometry = new THREE.TorusGeometry(radius, tube, radialSegments, tubularSegments);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = cast;
+  mesh.receiveShadow = receive;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addBeam(parent, start, end, radius, material, { cast = true, receive = true } = {}) {
+  const direction = new THREE.Vector3().subVectors(end, start);
+  const length = direction.length();
+  if (length < 1e-5) return null;
+  const mesh = new THREE.Mesh(beamGeometry, material);
+  mesh.scale.set(radius, length, radius);
+  mesh.position.copy(start).add(end).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(UP, direction.normalize());
+  mesh.castShadow = cast;
+  mesh.receiveShadow = receive;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addTubeCurve(parent, points, radius, segments, material) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const geometry = new THREE.TubeGeometry(curve, segments, radius, 5, false);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function tagInfo(object, key) {
+  object.userData.infoKey = key;
+  return object;
+}
+
+function addBolts(parent, count, radius, z, boltRadius, boltLength, material) {
+  const geometry = boltGeometry;
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const angle = i / count * TAU;
+    dummy.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, z);
+    dummy.rotation.set(Math.PI / 2, 0, 0);
+    dummy.scale.set(boltRadius, boltLength, boltRadius);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+/* 在圆柱侧面放置一块带朝向的检修盖板/面板 */
+function addHullPanel(parent, angle, radius, z, width, height, depth, material) {
+  const panel = new THREE.Group();
+  panel.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, z);
+  panel.rotation.z = angle;
+  addBox(panel, depth, width, height, material, 0, 0, 0, { cast: true });
+  parent.add(panel);
+  return panel;
+}
+
+/* 矩形桁架：两条平行主梁 + 交叉斜撑，用于环舱辐条与外部支承 */
+function addLatticeBeam(parent, start, end, width, material) {
+  const direction = new THREE.Vector3().subVectors(end, start);
+  const length = direction.length();
+  if (length < 0.01) return;
+  const group = new THREE.Group();
+  group.position.copy(start).add(end).multiplyScalar(0.5);
+  group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction.clone().normalize());
+  parent.add(group);
+
+  const half = width / 2;
+  const segments = Math.max(2, Math.round(length / 2.8));
+  const segLength = length / segments;
+  for (const x of [-half, half]) {
+    addBeam(group, new THREE.Vector3(x, 0, -length / 2), new THREE.Vector3(x, 0, length / 2), 0.095, material, { cast: true });
+  }
+  for (let i = 0; i <= segments; i++) {
+    const z = -length / 2 + segLength * i;
+    addBeam(group, new THREE.Vector3(-half, 0, z), new THREE.Vector3(half, 0, z), 0.055, material, { cast: false });
+    if (i < segments) {
+      const z2 = z + segLength;
+      const flip = i % 2 === 0 ? 1 : -1;
+      addBeam(group, new THREE.Vector3(-half * flip, 0, z), new THREE.Vector3(half * flip, 0, z2), 0.045, material, { cast: false });
+    }
+  }
+}
+
+/* 3D 圆形舱段（轴向沿 Z） */
+function makeZCylinder(radiusTop, radiusBottom, height, radialSegments, material, openEnded = false) {
+  const geometry = new THREE.CylinderGeometry(radiusTop, radiusBottom, height, radialSegments, 1, openEnded);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.rotation.x = Math.PI / 2;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/* ============================================================
+   6. 空间站构建
+   ============================================================ */
+const station = new THREE.Group();
+station.name = 'OrbitalStation';
+scene.add(station);
+tagInfo(station, 'station');
+
+const stationBody = new THREE.Group();
+station.add(stationBody);
+tagInfo(stationBody, 'station');
+
+/* ---- 6.1 对接环与对接舱 ---- */
+const dockingAssembly = new THREE.Group();
+stationBody.add(dockingAssembly);
+tagInfo(dockingAssembly, 'docking');
+
+const dockingModule = makeZCylinder(2.58, 2.44, 4.8, 40, materials.hull);
+dockingModule.position.set(0, 0, 32.1);
+dockingAssembly.add(dockingModule);
+
+const dockingGold = makeZCylinder(2.49, 2.49, 1.25, 40, materials.goldFoil);
+dockingGold.position.set(0, 0, 30.55);
+dockingAssembly.add(dockingGold);
+
+for (const z of [29.6, 34.5]) {
+  addTorus(dockingAssembly, 2.58, 0.095, 8, 48, materials.aluminum, 0, 0, z);
+}
+for (let i = 0; i < 3; i++) {
+  const angle = i / 3 * TAU + 0.35;
+  addBox(dockingAssembly, 0.35, 0.48, 0.42, materials.titanium, Math.cos(angle) * 2.52, Math.sin(angle) * 2.52, 33.5);
+}
+addTorus(dockingAssembly, 2.24, 0.17, 10, 48, materials.polished, 0, 0, 35.02);
+const dockingCollar = makeZCylinder(2.18, 2.18, 0.78, 40, materials.polished, true);
+dockingCollar.position.set(0, 0, 34.92);
+dockingAssembly.add(dockingCollar);
+addBolts(dockingAssembly, 20, 2.32, 35.37, 0.045, 0.18, materials.darkMetal);
+const dockingHatch = new THREE.Mesh(new THREE.CircleGeometry(1.97, 40), materials.black);
+dockingHatch.position.set(0, 0, 35.31);
+dockingAssembly.add(dockingHatch);
+addTorus(dockingAssembly, 1.99, 0.07, 8, 48, materials.titanium, 0, 0, 35.32);
+addTorus(dockingAssembly, 1.68, 0.045, 6, 48, materials.titanium, 0, 0, 35.35);
+addTorus(dockingAssembly, 2.22, 0.055, 8, 48, materials.darkMetal, 0, 0, 35.43);
+for (let i = 0; i < 4; i++) {
+  const ribGroup = new THREE.Group();
+  ribGroup.rotation.z = i / 4 * Math.PI;
+  dockingAssembly.add(ribGroup);
+  addBox(ribGroup, 3.7, 0.075, 0.035, materials.titanium, 0, 0, 35.36, { cast: false });
+}
+const dockingHub = addCylinder(dockingAssembly, 0.36, 0.44, 0.24, 18, materials.darkMetal, 0, 0, 35.45);
+dockingHub.rotation.x = Math.PI / 2;
+const dockingHubLight = new THREE.Mesh(new THREE.CircleGeometry(0.12, 18), materials.lampSoft);
+dockingHubLight.position.set(0, 0, 35.59);
+dockingAssembly.add(dockingHubLight);
+
+for (let i = 0; i < 4; i++) {
+  const angle = i / 4 * TAU + Math.PI / 4;
+  const x = Math.cos(angle) * 2.05;
+  const y = Math.sin(angle) * 2.05;
+  addBox(dockingAssembly, 0.34, 0.6, 0.52, materials.titanium, x, y, 35.24);
+  addBox(dockingAssembly, 0.5, 0.14, 0.18, materials.darkMetal, x, y, 35.52);
+}
+
+const warningPlate = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.55), materials.warning);
+warningPlate.position.set(0, 2.62, 32.7);
+warningPlate.rotation.x = -0.06;
+dockingAssembly.add(warningPlate);
+
+/* 对接辅助灯 */
+const dockingLampMaterial = new THREE.MeshBasicMaterial({ color: 0xffd7a1, toneMapped: false });
+for (let i = 0; i < 4; i++) {
+  const angle = i / 4 * TAU;
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), dockingLampMaterial);
+  lamp.position.set(Math.cos(angle) * 2.5, Math.sin(angle) * 2.5, 33.1);
+  dockingAssembly.add(lamp);
+}
+
+/* ---- 6.2 指挥舱 + 环形舷窗 + 舱内结构 ---- */
+const commandModule = new THREE.Group();
+stationBody.add(commandModule);
+tagInfo(commandModule, 'command');
+
+/* 舱体端面保持开口，避免窗带内部出现一块封死的“墙”；内部由环形隔舱板收边。 */
+const commandRear = makeZCylinder(5.4, 5.08, 3.2, 56, materials.hull, true);
+commandRear.position.set(0, 0, 14.4);
+commandModule.add(commandRear);
+
+const commandFront = makeZCylinder(4.58, 5.4, 6.1, 56, materials.hull, true);
+commandFront.position.set(0, 0, 26.05);
+commandModule.add(commandFront);
+
+/* 设备服务舱与指挥舱之间的增压连接通道 */
+const serviceCommandLink = new THREE.Group();
+stationBody.add(serviceCommandLink);
+const serviceLinkCore = makeZCylinder(3.0, 3.0, 1.35, 48, materials.hull, true);
+serviceLinkCore.position.set(0, 0, 11.8);
+serviceCommandLink.add(serviceLinkCore);
+const serviceLinkAft = makeZCylinder(3.0, 4.4, 0.55, 48, materials.hull, true);
+serviceLinkAft.position.set(0, 0, 10.98);
+serviceCommandLink.add(serviceLinkAft);
+const serviceLinkFore = makeZCylinder(4.95, 3.0, 0.55, 48, materials.hull, true);
+serviceLinkFore.position.set(0, 0, 12.58);
+serviceCommandLink.add(serviceLinkFore);
+for (const z of [11.28, 11.8, 12.32]) {
+  addTorus(serviceCommandLink, 3.03, 0.075, 6, 40, materials.darkMetal, 0, 0, z, { cast: false });
+}
+addCylinder(serviceCommandLink, 0.045, 0.045, 1.3, 8, materials.copper, -2.98, -0.95, 11.8, { cast: false });
+addCylinder(serviceCommandLink, 0.045, 0.045, 1.3, 8, materials.titanium, -2.98, 0.95, 11.8, { cast: false });
+addBox(serviceCommandLink, 0.045, 0.06, 1.15, materials.lampSoft, -3.01, 0, 11.8, { cast: false });
+const linkPort = new THREE.Mesh(new THREE.CircleGeometry(0.33, 24), materials.glass);
+linkPort.position.set(-3.03, 0, 11.8);
+linkPort.rotation.y = -Math.PI / 2;
+serviceCommandLink.add(linkPort);
+addTorus(serviceCommandLink, 0.37, 0.04, 6, 24, materials.darkMetal, -3.03, 0, 11.8, { cast: false });
+const linkPortGlow = new THREE.Mesh(new THREE.CircleGeometry(0.27, 20), materials.lampSoft);
+linkPortGlow.position.set(-2.96, 0, 11.8);
+linkPortGlow.rotation.y = -Math.PI / 2;
+serviceCommandLink.add(linkPortGlow);
+
+/* 指挥舱前端的锥形过渡段，与对接舱直接连成一条白色通道 */
+const dockingAdapter = makeZCylinder(2.58, 4.58, 0.72, 48, materials.hull, true);
+dockingAdapter.position.set(0, 0, 29.46);
+dockingAdapter.castShadow = true;
+dockingAdapter.receiveShadow = true;
+commandModule.add(dockingAdapter);
+
+for (const z of [12.82, 16.0, 23.0, 29.1]) {
+  addTorus(commandModule, z < 16 || z > 23 ? 5.32 : 5.37, 0.13, 8, 64, materials.darkMetal, 0, 0, z);
+}
+addTorus(commandModule, 4.6, 0.11, 8, 56, materials.aluminum, 0, 0, 29.14);
+
+/* 分段加强环 */
+for (const z of [13.4, 28.0]) {
+  addTorus(commandModule, 5.34, 0.07, 6, 64, materials.hullShade, 0, 0, z, { cast: false });
+}
+
+/* 环形观察舱：上半圆为单片高透玻璃，下半圆为白色技术舱壁 */
+const windowGlassCount = 8;
+const windowBandZ = 19.5;
+const windowBandHeight = 6.5;
+const windowRadius = 5.26;
+const windowStep = TAU / windowGlassCount;
+
+const upperGlass = new THREE.Mesh(
+  new THREE.CylinderGeometry(windowRadius, windowRadius, windowBandHeight, 64, 1, true, Math.PI / 2, Math.PI),
+  materials.glass
+);
+upperGlass.rotation.x = Math.PI / 2;
+upperGlass.position.z = windowBandZ;
+upperGlass.castShadow = false;
+upperGlass.receiveShadow = false;
+upperGlass.renderOrder = 2;
+tagInfo(upperGlass, 'window');
+commandModule.add(upperGlass);
+
+const lowerWindowHull = new THREE.Mesh(
+  new THREE.CylinderGeometry(windowRadius + 0.11, windowRadius + 0.11, windowBandHeight, 64, 1, true, -Math.PI / 2, Math.PI),
+  materials.hull
+);
+lowerWindowHull.rotation.x = Math.PI / 2;
+lowerWindowHull.position.z = windowBandZ;
+lowerWindowHull.castShadow = true;
+lowerWindowHull.receiveShadow = true;
+commandModule.add(lowerWindowHull);
+
+/* 上下半圆的水平分界梁，沿舱体轴向 */
+for (const angle of [0, Math.PI]) {
+  addBeam(commandModule,
+    new THREE.Vector3(Math.cos(angle) * 5.32, Math.sin(angle) * 5.32, windowBandZ - windowBandHeight / 2),
+    new THREE.Vector3(Math.cos(angle) * 5.32, Math.sin(angle) * 5.32, windowBandZ + windowBandHeight / 2),
+    0.065, materials.darkMetal, { cast: false });
+}
+/* 窗带前后压条 */
+for (const z of [windowBandZ - windowBandHeight / 2, windowBandZ + windowBandHeight / 2]) {
+  addTorus(commandModule, windowRadius + 0.035, 0.055, 6, 64, materials.titanium, 0, 0, z, { cast: false });
+}
+
+/* 下半圆技术面板、检修口与管线 */
+for (const angle of [Math.PI * 1.13, Math.PI * 1.31, Math.PI * 1.5, Math.PI * 1.69, Math.PI * 1.87]) {
+  const panel = addHullPanel(commandModule, angle, windowRadius + 0.13, windowBandZ, 1.18, 2.25, 0.04, materials.hullShade);
+  addBox(panel, 0.06, 0.82, 0.9, materials.darkMetal, 0, 0, 0, { cast: false });
+}
+for (const angle of [Math.PI * 1.18, Math.PI * 1.5, Math.PI * 1.82]) {
+  addBeam(commandModule,
+    new THREE.Vector3(Math.cos(angle) * (windowRadius + 0.14), Math.sin(angle) * (windowRadius + 0.14), 16.45),
+    new THREE.Vector3(Math.cos(angle) * (windowRadius + 0.14), Math.sin(angle) * (windowRadius + 0.14), 22.55),
+    0.035,
+    angle === Math.PI * 1.5 ? materials.copper : materials.titanium,
+    { cast: false }
+  );
+}
+/* 下半圆两道横向压条 */
+for (const z of [windowBandZ - 1.7, windowBandZ + 1.7]) {
+  const strip = new THREE.Mesh(
+    new THREE.CylinderGeometry(windowRadius + 0.125, windowRadius + 0.125, 0.045, 64, 1, true, -Math.PI / 2, Math.PI),
+    materials.hullShade
+  );
+  strip.rotation.x = Math.PI / 2;
+  strip.position.z = z;
+  strip.castShadow = false;
+  commandModule.add(strip);
+}
+
+/* 舷窗外的维护灯带 */
+for (let i = 0; i < 8; i++) {
+  const angle = i * windowStep + windowStep / 2;
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 4), materials.lampSoft);
+  lamp.position.set(Math.cos(angle) * 5.39, Math.sin(angle) * 5.39, 16.15);
+  commandModule.add(lamp);
+}
+
+/* 外部检修盖板、管线、紧固件 */
+for (let i = 0; i < 12; i++) {
+  const angle = i / 12 * TAU + 0.18;
+  addHullPanel(commandModule, angle, 5.29, 25.8, 1.0, 1.45, 0.12, i % 3 === 0 ? materials.hullShade : materials.hull);
+}
+for (let i = 0; i < 8; i++) {
+  const angle = i / 8 * TAU;
+  const x = Math.cos(angle) * 5.34;
+  const y = Math.sin(angle) * 5.34;
+  addBeam(commandModule, new THREE.Vector3(x, y, 23.35), new THREE.Vector3(x, y, 28.6), 0.045, materials.titanium, { cast: false });
+}
+const commandCable = addTubeCurve(commandModule, [
+  new THREE.Vector3(4.8, 1.6, 12.9),
+  new THREE.Vector3(5.48, 2.2, 15.5),
+  new THREE.Vector3(5.28, 3.1, 21.8),
+  new THREE.Vector3(4.95, 3.55, 28.7)
+], 0.06, 34, materials.cable);
+commandCable.castShadow = false;
+
+const commandPlaque = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.75), materials.label);
+commandPlaque.position.set(0.0, 4.15, 25.25);
+commandPlaque.rotation.x = -Math.PI / 2;
+commandPlaque.rotation.z = Math.PI;
+commandModule.add(commandPlaque);
+
+/* 舱内：中央通道脊柱、环形隔舱板、机柜、仪表台、座椅、储物箱、灯带 */
+const interior = new THREE.Group();
+commandModule.add(interior);
+
+const interiorMetal = new THREE.MeshStandardMaterial({
+  color: 0x777b78, metalness: 0.55, roughness: 0.44, envMapIntensity: 0.65
+});
+const interiorPanel = new THREE.MeshStandardMaterial({
+  color: 0x5b605b, metalness: 0.22, roughness: 0.62, envMapIntensity: 0.45
+});
+const interiorFabric = new THREE.MeshStandardMaterial({
+  color: 0x3e4544, metalness: 0.06, roughness: 0.86, envMapIntensity: 0.3
+});
+const interiorFloor = new THREE.MeshStandardMaterial({
+  color: 0x2d3230, metalness: 0.28, roughness: 0.64, envMapIntensity: 0.35
+});
+
+/* 舱内底部弧形地板：提供明确的重力/分层方向 */
+const floorGeometry = new THREE.CylinderGeometry(4.48, 4.48, 12.8, 32, 1, true, Math.PI * 0.93, Math.PI * 0.72);
+const floorMesh = new THREE.Mesh(floorGeometry, interiorFloor);
+floorMesh.rotation.x = Math.PI / 2;
+floorMesh.position.z = 20.2;
+floorMesh.material.side = THREE.BackSide;
+interior.add(floorMesh);
+
+/* 环形隔舱板：窗带两端保留中央通道，避免看进舱内时只看到封死的舱盖 */
+const bulkheadMaterial = interiorPanel.clone();
+bulkheadMaterial.side = THREE.DoubleSide;
+for (const z of [16.08, 22.92]) {
+  const bulkhead = new THREE.Mesh(new THREE.RingGeometry(2.55, 5.28, 64, 1), bulkheadMaterial);
+  bulkhead.position.z = z;
+  bulkhead.castShadow = false;
+  bulkhead.receiveShadow = true;
+  interior.add(bulkhead);
+  addTorus(interior, 2.56, 0.11, 8, 48, materials.darkMetal, 0, 0, z, { cast: false });
+  addTorus(interior, 4.92, 0.06, 6, 48, interiorMetal, 0, 0, z, { cast: false });
+  addTorus(interior, 4.92, 0.06, 6, 48, interiorMetal, 0, 0, z, { cast: false });
+  for (let i = 0; i < 8; i++) {
+    const angle = i / 8 * TAU + Math.PI / 8;
+    addBox(interior, 0.06, 0.45, 0.08, materials.darkMetal,
+      Math.cos(angle) * 4.45, Math.sin(angle) * 4.45, z, { cast: false });
+  }
+}
+
+/* 玻璃舱正前方的白色通道，穿过指挥舱前端与对接舱相接 */
+const passageMaterial = new THREE.MeshStandardMaterial({
+  color: 0xd9ded7, metalness: 0.18, roughness: 0.62, envMapIntensity: 0.55, side: THREE.BackSide
+});
+const cabinPassage = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 7.9, 32, 1, true), passageMaterial);
+cabinPassage.rotation.x = Math.PI / 2;
+cabinPassage.position.z = 26.8;
+cabinPassage.castShadow = false;
+cabinPassage.receiveShadow = true;
+interior.add(cabinPassage);
+for (const z of [23.15, 24.65, 26.15, 27.65, 29.15]) {
+  addTorus(interior, 2.31, 0.055, 6, 32, materials.darkMetal, 0, 0, z, { cast: false });
+}
+addBox(interior, 2.9, 0.06, 7.3, interiorFloor, 0, -1.92, 26.8, { cast: false });
+addBox(interior, 0.06, 0.035, 7.1, materials.lampSoft, 0, 1.92, 26.8, { cast: false });
+
+/* =====================================================================
+   指挥控制舱：高保真飞行控制台
+   ===================================================================== */
+function utcNowString(includeDate = false) {
+  const d = new Date();
+  const pad = (v) => String(v).padStart(2, '0');
+  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  if (!includeDate) return time;
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${time} UTC`;
+}
+const consoleChat = {
+  messages: [
+    {
+      role: 'ai',
+      text: 'LEO-07 舱载 AI 已上线。环控、姿控与通信链路自检完成，等待乘员指令。',
+      time: utcNowString()
+    }
+  ],
+  draft: '',
+  aiTyping: false,
+  pending: false,
+  inputFocused: false
+};
+
+/* 3D 主屏画布：动态刷新，文字必须能透过舷窗玻璃被读到 */
+const CONSOLE_SCREEN_WIDTH = IS_MOBILE ? 1024 : 1536;
+const CONSOLE_SCREEN_HEIGHT = Math.round(CONSOLE_SCREEN_WIDTH * 9 / 16);
+const consoleScreenCanvas = canvasOf(CONSOLE_SCREEN_WIDTH, CONSOLE_SCREEN_HEIGHT);
+const consoleScreenContext = consoleScreenCanvas.getContext('2d');
+const consoleScreenTexture = new THREE.CanvasTexture(consoleScreenCanvas);
+consoleScreenTexture.colorSpace = THREE.SRGBColorSpace;
+consoleScreenTexture.anisotropy = Math.min(maxAnisotropy, 8);
+consoleScreenTexture.minFilter = THREE.LinearFilter;
+consoleScreenTexture.magFilter = THREE.LinearFilter;
+consoleScreenTexture.generateMipmaps = false;
+
+const consoleScreenMaterial = new THREE.MeshBasicMaterial({
+  color: 0xffffff,
+  map: consoleScreenTexture,
+  toneMapped: false
+});
+consoleScreenMaterial.color.setRGB(1.28, 1.28, 1.28);
+const consoleGlassMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0xe4f0ec,
+  metalness: 0.0,
+  roughness: 0.022,
+  transparent: true,
+  opacity: 0.01,
+  clearcoat: 0.08,
+  clearcoatRoughness: 0.07,
+  envMapIntensity: 0.38,
+  depthWrite: false,
+  side: THREE.DoubleSide
+});
+const consolePlastic = new THREE.MeshStandardMaterial({
+  color: 0x101416,
+  metalness: 0.06,
+  roughness: 0.66,
+  envMapIntensity: 0.45
+});
+const consolePlasticSoft = new THREE.MeshStandardMaterial({
+  color: 0x1a2021,
+  metalness: 0.08,
+  roughness: 0.58,
+  envMapIntensity: 0.5
+});
+const consoleRubber = new THREE.MeshStandardMaterial({
+  color: 0x090c0d,
+  metalness: 0.02,
+  roughness: 0.9,
+  envMapIntensity: 0.2
+});
+const consoleButtonRed = new THREE.MeshStandardMaterial({
+  color: 0x7a2018, emissive: 0x2a0604, emissiveIntensity: 0.35, metalness: 0.08, roughness: 0.5
+});
+const consoleButtonGreen = new THREE.MeshStandardMaterial({
+  color: 0x1b5b3d, emissive: 0x05140d, emissiveIntensity: 0.3, metalness: 0.08, roughness: 0.5
+});
+const consoleButtonAmber = new THREE.MeshStandardMaterial({
+  color: 0x8d5b1c, emissive: 0x201004, emissiveIntensity: 0.3, metalness: 0.08, roughness: 0.5
+});
+const consoleButtonGrey = new THREE.MeshStandardMaterial({
+  color: 0x4a5252, metalness: 0.22, roughness: 0.48
+});
+const consoleLedRed = new THREE.MeshBasicMaterial({ color: 0xff5f45, toneMapped: false });
+const consoleLedGreen = new THREE.MeshBasicMaterial({ color: 0x7fe0ac, toneMapped: false });
+const consoleLedAmber = new THREE.MeshBasicMaterial({ color: 0xffc169, toneMapped: false });
+
+const consoleRoot = new THREE.Group();
+consoleRoot.name = 'FlightControlConsole';
+consoleRoot.position.set(3.62, -2.38, 19.15);
+consoleRoot.rotation.y = -Math.PI / 2;
+interior.add(consoleRoot);
+tagInfo(consoleRoot, 'console');
+
+/* 主屏背壳、厚黑边框、铝合金外框 */
+const screenAssembly = new THREE.Group();
+screenAssembly.position.set(0, 0.88, 0.04);
+screenAssembly.rotation.x = 0.1;
+consoleRoot.add(screenAssembly);
+
+addBox(screenAssembly, 3.76, 2.22, 0.28, consolePlastic, 0, 0, -0.12, { cast: false });
+addBox(screenAssembly, 3.53, 2.04, 0.12, consoleRubber, 0, 0, 0.035, { cast: false });
+for (const y of [-1.025, 1.025]) {
+  addBox(screenAssembly, 3.74, 0.17, 0.22, consolePlasticSoft, 0, y, 0.06, { cast: false });
+  addBox(screenAssembly, 3.84, 0.055, 0.25, materials.aluminum, 0, y * 1.085, 0.055, { cast: false });
+}
+for (const x of [-1.765, 1.765]) {
+  addBox(screenAssembly, 0.18, 1.87, 0.22, consolePlasticSoft, x, 0, 0.06, { cast: false });
+  addBox(screenAssembly, 0.055, 2.22, 0.25, materials.aluminum, x * 1.045, 0, 0.055, { cast: false });
+}
+const consoleScreenMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 1.89), consoleScreenMaterial);
+consoleScreenMesh.position.set(0, 0, 0.111);
+consoleScreenMesh.castShadow = false;
+consoleScreenMesh.receiveShadow = false;
+consoleScreenMesh.userData.infoKey = 'console';
+screenAssembly.add(consoleScreenMesh);
+
+const consoleScreenGlass = new THREE.Mesh(new THREE.PlaneGeometry(3.33, 1.86), consoleGlassMaterial);
+consoleScreenGlass.position.set(0, 0, 0.13);
+consoleScreenGlass.renderOrder = 3;
+consoleScreenGlass.castShadow = false;
+consoleScreenGlass.receiveShadow = false;
+screenAssembly.add(consoleScreenGlass);
+
+/* 顶部遮光檐与小型摄像头 */
+addBox(screenAssembly, 3.86, 0.07, 0.46, consolePlastic, 0, 1.17, 0.27, { cast: false });
+addBox(screenAssembly, 3.89, 0.035, 0.08, materials.aluminum, 0, 1.205, 0.5, { cast: false });
+const consoleCamBase = addCylinder(screenAssembly, 0.045, 0.055, 0.1, 12, materials.titanium, 0, 1.2, 0.12, { cast: false });
+const consoleCamLens = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), consoleRubber);
+consoleCamLens.position.set(0, 1.2, 0.18);
+screenAssembly.add(consoleCamLens);
+addBox(screenAssembly, 3.3, 0.018, 0.025, materials.lampSoft, 0, -1.03, 0.2, { cast: false });
+
+/* 边框紧固件 */
+for (const x of [-1.68, -0.56, 0.56, 1.68]) {
+  for (const y of [-1.03, 1.03]) {
+    const screw = addCylinder(screenAssembly, 0.026, 0.026, 0.035, 8, materials.titanium, x, y, 0.2, { cast: false });
+    screw.rotation.x = Math.PI / 2;
+  }
+}
+
+/* 下机柜：哑光塑料、分缝、检修面板与线缆接头 */
+addBox(consoleRoot, 3.55, 0.82, 0.82, consolePlastic, 0, -0.36, -0.03, { cast: true });
+for (const x of [-1.12, 0, 1.12]) {
+  addBox(consoleRoot, 0.92, 0.56, 0.035, consolePlasticSoft, x, -0.33, 0.4, { cast: false });
+  addBox(consoleRoot, 0.28, 0.035, 0.04, materials.aluminum, x, -0.1, 0.43, { cast: false });
+}
+for (let i = 0; i < 12; i++) {
+  addBox(consoleRoot, 0.48, 0.012, 0.018, consoleRubber, -1.45 + (i % 6) * 0.09, -0.78, 0.425, { cast: false });
+}
+const connectorPanel = addBox(consoleRoot, 0.36, 0.36, 0.05, consoleRubber, 1.5, -0.58, 0.42, { cast: false });
+for (let i = 0; i < 4; i++) {
+  const connector = addCylinder(consoleRoot, 0.045, 0.045, 0.055, 10, materials.titanium, 1.36 + i * 0.08, -0.62, 0.46, { cast: false });
+  connector.rotation.x = Math.PI / 2;
+  addTorus(consoleRoot, 0.05, 0.009, 5, 16, i < 2 ? materials.copper : materials.darkMetal, 1.36 + i * 0.08, -0.62, 0.49, { cast: false });
+}
+
+/* 倾斜操作台面 */
+const consoleDesk = new THREE.Group();
+consoleDesk.position.set(0, -0.63, 0.7);
+consoleDesk.rotation.x = 0.145;
+consoleRoot.add(consoleDesk);
+addBox(consoleDesk, 3.92, 0.12, 1.2, consolePlastic, 0, 0, 0, { cast: true });
+addBox(consoleDesk, 3.98, 0.035, 0.055, materials.aluminum, 0, 0.075, 0.61, { cast: false });
+addBox(consoleDesk, 3.98, 0.035, 0.055, materials.aluminum, 0, 0.075, -0.61, { cast: false });
+for (const x of [-1.92, 1.92]) {
+  addBox(consoleDesk, 0.055, 0.035, 1.14, materials.aluminum, x, 0.075, 0, { cast: false });
+}
+addBox(consoleDesk, 3.15, 0.045, 0.46, consolePlasticSoft, 0.18, 0.083, 0.12, { cast: false });
+addBox(consoleDesk, 2.1, 0.025, 0.11, materials.darkMetal, 0, 0.11, -0.38, { cast: false });
+
+/* 实体按钮阵列：立方键帽 + 哑光塑料底座 */
+const buttonGroup = new THREE.Group();
+buttonGroup.position.set(0.28, 0.11, 0.08);
+consoleDesk.add(buttonGroup);
+const buttonMaterials = [consoleButtonGrey, consoleButtonGrey, consoleButtonAmber, consoleButtonGrey, consoleButtonGreen, consoleButtonGrey, consoleButtonRed];
+for (let row = 0; row < 3; row++) {
+  for (let col = 0; col < 7; col++) {
+    const x = -0.87 + col * 0.29;
+    const z = -0.23 + row * 0.19;
+    addBox(buttonGroup, 0.2, 0.045, 0.13, consoleRubber, x, 0, z, { cast: false });
+    addBox(buttonGroup, 0.15, 0.035, 0.085, buttonMaterials[(row * 3 + col) % buttonMaterials.length], x, 0.038, z, { cast: false });
+  }
+}
+addBox(buttonGroup, 0.44, 0.035, 0.16, consoleButtonRed, 1.18, 0.02, -0.12, { cast: false });
+addBox(buttonGroup, 0.44, 0.035, 0.16, consoleButtonAmber, 1.18, 0.02, 0.08, { cast: false });
+addBox(buttonGroup, 0.44, 0.035, 0.16, consoleButtonGreen, 1.18, 0.02, 0.28, { cast: false });
+
+/* 旋钮与拨杆 */
+for (let i = 0; i < 3; i++) {
+  const knob = new THREE.Group();
+  knob.position.set(-1.38 + i * 0.34, 0.1, 0.2);
+  knob.rotation.y = i * 0.42 - 0.28;
+  consoleDesk.add(knob);
+  const base = addCylinder(knob, 0.085, 0.075, 0.08, 16, materials.aluminum, 0, 0.04, 0, { cast: false });
+  const cap = addCylinder(knob, 0.062, 0.062, 0.065, 16, consoleRubber, 0, 0.1, 0, { cast: false });
+  addBox(knob, 0.018, 0.012, 0.055, materials.lampSoft, 0, 0.14, 0.038, { cast: false });
+  addTorus(knob, 0.085, 0.012, 5, 18, materials.darkMetal, 0, 0.08, 0, { cast: false });
+}
+for (let i = 0; i < 5; i++) {
+  const baseX = -1.44 + i * 0.22;
+  addCylinder(consoleDesk, 0.05, 0.055, 0.07, 12, materials.darkMetal, baseX, 0.105, 0.42, { cast: false });
+  addBeam(consoleDesk, new THREE.Vector3(baseX, 0.14, 0.42), new THREE.Vector3(baseX + (i % 2 ? 0.04 : -0.035), 0.25, 0.38), 0.018, materials.aluminum, { cast: false });
+}
+
+/* 红绿黄状态灯组 */
+const ledPanel = new THREE.Group();
+ledPanel.position.set(1.26, 0.11, 0.38);
+consoleDesk.add(ledPanel);
+addBox(ledPanel, 0.6, 0.04, 0.2, consoleRubber, 0, 0, 0, { cast: false });
+const ledColors = [consoleLedRed, consoleLedGreen, consoleLedAmber, consoleLedGreen, consoleLedAmber, consoleLedGreen, consoleLedAmber, consoleLedRed, consoleLedGreen];
+for (let i = 0; i < 9; i++) {
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), ledColors[i]);
+  led.position.set(-0.23 + (i % 3) * 0.1, 0.035, -0.06 + Math.floor(i / 3) * 0.06);
+  ledPanel.add(led);
+}
+addBox(ledPanel, 0.5, 0.012, 0.018, materials.darkMetal, 0, 0.06, -0.12, { cast: false });
+
+/* 操纵杆与手部支撑 */
+const stickBase = new THREE.Group();
+stickBase.position.set(-1.45, 0.13, 0.06);
+consoleDesk.add(stickBase);
+addCylinder(stickBase, 0.12, 0.14, 0.09, 16, materials.titanium, 0, 0.02, 0, { cast: false });
+const stick = addCylinder(stickBase, 0.032, 0.038, 0.42, 10, materials.darkMetal, 0, 0.22, 0, { cast: false });
+stick.rotation.z = -0.12;
+const stickGrip = addCylinder(stickBase, 0.07, 0.06, 0.18, 12, consoleRubber, -0.025, 0.44, 0.02, { cast: false });
+stickGrip.rotation.z = -0.12;
+addTorus(stickBase, 0.08, 0.014, 5, 16, materials.aluminum, 0, 0.08, 0);
+for (const x of [-1.55, 1.55]) {
+  addBox(consoleDesk, 0.42, 0.055, 0.09, consoleRubber, x, 0.115, 0.48, { cast: false });
+}
+
+/* 操作台铭牌与状态标签 */
+function makeConsoleLegendTexture() {
+  const canvas = canvasOf(1024, 256);
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 1024, 256);
+  ctx.fillStyle = 'rgba(4,8,9,.82)';
+  ctx.fillRect(0, 0, 1024, 256);
+  ctx.strokeStyle = 'rgba(187,205,197,.28)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(2, 2, 1020, 252);
+  ctx.font = '15px "SFMono-Regular", monospace';
+  ctx.fillStyle = 'rgba(214,165,102,.9)';
+  ctx.fillText('C2 / COMMAND DECK', 24, 31);
+  ctx.fillStyle = 'rgba(159,213,200,.65)';
+  ctx.fillText('FLIGHT CONTROL · LINK / LIFE / ATT / PWR', 310, 31);
+  const groups = [
+    ['COMMS', 'TX  RX  LINK'], ['PWR', 'BUS  BAT  SOLAR'], ['LIFE', 'O2  H2O  CO2'], ['ATT', 'RATE  RCS  GNC'], ['AUX', 'AUX  AUX  TEST']
+  ];
+  groups.forEach((g, i) => {
+    const x = 24 + i * 196;
+    ctx.fillStyle = 'rgba(159,213,200,.14)';
+    ctx.fillRect(x, 55, 176, 168);
+    ctx.strokeStyle = 'rgba(159,213,200,.4)';
+    ctx.strokeRect(x + 0.5, 55.5, 175, 167);
+    ctx.font = '17px "SFMono-Regular", monospace';
+    ctx.fillStyle = 'rgba(225,235,230,.92)';
+    ctx.fillText(g[0], x + 15, 86);
+    ctx.font = '11px "SFMono-Regular", monospace';
+    ctx.fillStyle = 'rgba(159,213,200,.62)';
+    ctx.fillText(g[1], x + 15, 114);
+    for (let b = 0; b < 3; b++) {
+      ctx.fillStyle = b === 0 ? 'rgba(214,165,102,.8)' : 'rgba(159,213,200,.48)';
+      ctx.fillRect(x + 15, 138 + b * 19, 112, 5);
+    }
+  });
+  return makeTexture(canvas, { repeatX: 1, repeatY: 1, wrapX: THREE.ClampToEdgeWrapping, wrapY: THREE.ClampToEdgeWrapping });
+}
+const consoleLegend = new THREE.Mesh(
+  new THREE.PlaneGeometry(2.9, 0.36),
+  new THREE.MeshBasicMaterial({ map: makeConsoleLegendTexture(), transparent: true, toneMapped: false, depthWrite: false })
+);
+consoleLegend.rotation.x = -Math.PI / 2;
+consoleLegend.position.set(0.2, 0.088, -0.36);
+consoleDesk.add(consoleLegend);
+
+const consoleNameplate = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.82, 0.46),
+  new THREE.MeshBasicMaterial({ map: makeLabelTexture('C2 / FLIGHT DECK', 'LEO-07 COMMAND CONSOLE'), transparent: true, toneMapped: false })
+);
+consoleNameplate.position.set(0, -0.84, 0.44);
+consoleRoot.add(consoleNameplate);
+
+/* 麦克风鹅颈与线缆 */
+addTubeCurve(consoleRoot, [
+  new THREE.Vector3(1.15, -0.4, 0.5),
+  new THREE.Vector3(1.1, -0.05, 0.58),
+  new THREE.Vector3(0.92, 0.34, 0.5),
+  new THREE.Vector3(0.72, 0.52, 0.38)
+], 0.018, 24, materials.cable);
+const micHead = addCylinder(consoleRoot, 0.055, 0.04, 0.16, 12, consoleRubber, 0.7, 0.58, 0.36, { cast: false });
+micHead.rotation.z = 0.5;
+
+/* 顶部抓握扶手（高于屏幕顶部，不遮挡显示内容） */
+addBeam(consoleRoot, new THREE.Vector3(-1.58, 2.28, 0.42), new THREE.Vector3(1.58, 2.28, 0.42), 0.038, materials.aluminum, { cast: true });
+addBeam(consoleRoot, new THREE.Vector3(-1.58, 2.28, 0.42), new THREE.Vector3(-1.58, 1.98, 0.3), 0.028, materials.titanium, { cast: false });
+addBeam(consoleRoot, new THREE.Vector3(1.58, 2.28, 0.42), new THREE.Vector3(1.58, 1.98, 0.3), 0.028, materials.titanium, { cast: false });
+addBeam(consoleRoot, new THREE.Vector3(-0.62, 2.28, 0.42), new THREE.Vector3(0.62, 2.28, 0.42), 0.052, consoleRubber, { cast: false });
+
+/* 侧向悬挂扶手 */
+for (const side of [-1, 1]) {
+  addBeam(consoleRoot, new THREE.Vector3(side * 1.9, -0.52, -0.16), new THREE.Vector3(side * 1.9, -0.52, 1.12), 0.042, materials.aluminum, { cast: true });
+  addBeam(consoleRoot, new THREE.Vector3(side * 1.9, -0.52, 0.04), new THREE.Vector3(side * 1.9, -1.02, 0.04), 0.032, materials.titanium, { cast: true });
+  addBeam(consoleRoot, new THREE.Vector3(side * 1.9, -0.52, 0.9), new THREE.Vector3(side * 1.9, -1.02, 0.9), 0.032, materials.titanium, { cast: true });
+  addBeam(consoleRoot, new THREE.Vector3(side * 1.9, -0.52, 0.12), new THREE.Vector3(side * 1.9, -0.52, 0.84), 0.055, consoleRubber, { cast: false });
+}
+
+/* 金属立柱支架与底部脚座 */
+for (const x of [-1.52, 1.52]) {
+  for (const z of [-0.2, 0.42]) {
+    addBeam(consoleRoot, new THREE.Vector3(x, -0.78, z), new THREE.Vector3(x * 0.92, -2.03, z * 0.86), 0.062, materials.aluminum, { cast: true });
+    addBox(consoleRoot, 0.3, 0.06, 0.3, materials.darkMetal, x * 0.92, -2.045, z * 0.86, { cast: true });
+  }
+}
+addBeam(consoleRoot, new THREE.Vector3(-1.52, -1.24, -0.18), new THREE.Vector3(1.52, -1.24, -0.18), 0.035, materials.aluminum, { cast: false });
+addBeam(consoleRoot, new THREE.Vector3(-1.52, -1.24, 0.42), new THREE.Vector3(1.52, -1.24, 0.42), 0.035, materials.aluminum, { cast: false });
+
+/* 底部走线槽与线缆束 */
+addBox(consoleRoot, 3.1, 0.12, 0.28, materials.darkMetal, 0, -1.43, -0.3, { cast: false });
+for (let i = 0; i < 6; i++) {
+  const y = -1.39 - i * 0.022;
+  const z = -0.32 + (i % 2) * 0.035;
+  addBeam(consoleRoot, new THREE.Vector3(-1.45, y, z), new THREE.Vector3(1.45, y, z), 0.018 + (i % 3) * 0.004, i < 2 ? materials.copper : materials.cable, { cast: false });
+}
+for (let i = 0; i < 4; i++) {
+  addTubeCurve(consoleRoot, [
+    new THREE.Vector3(-1.3 + i * 0.8, -1.36, -0.25),
+    new THREE.Vector3(-1.24 + i * 0.8, -1.76, -0.06),
+    new THREE.Vector3(-1.1 + i * 0.8, -2.0, 0.12)
+  ], 0.016, 16, i % 2 ? materials.cable : materials.copper);
+}
+
+/* 侧向辅助机柜 */
+for (const side of [-1, 1]) {
+  const rack = new THREE.Group();
+  rack.position.set(side * 1.94, -1.08, -0.1);
+  consoleRoot.add(rack);
+  addBox(rack, 0.48, 1.42, 0.62, consolePlasticSoft, 0, 0, 0, { cast: false });
+  addBox(rack, 0.4, 0.17, 0.035, consolePlastic, 0, 0.44, 0.32, { cast: false });
+  addBox(rack, 0.4, 0.17, 0.035, consolePlastic, 0, 0.2, 0.32, { cast: false });
+  addBox(rack, 0.26, 0.025, 0.03, materials.aluminum, 0, 0.44, 0.35, { cast: false });
+  addBox(rack, 0.26, 0.025, 0.03, materials.aluminum, 0, 0.2, 0.35, { cast: false });
+  for (let v = 0; v < 5; v++) {
+    addBox(rack, 0.36, 0.012, 0.02, consoleRubber, 0, -0.12 - v * 0.045, 0.32, { cast: false });
+  }
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), side > 0 ? consoleLedGreen : consoleLedAmber);
+  led.position.set(0.1, 0.55, 0.34);
+  rack.add(led);
+}
+
+/* 驾驶座与束缚系统：主驾驶位 + 两侧辅助席位 */
+function makeCrewSeat(x, y, z, rotationY) {
+  const seat = new THREE.Group();
+  seat.position.set(x, y, z);
+  seat.rotation.y = rotationY;
+  interior.add(seat);
+  addBox(seat, 0.82, 0.18, 0.7, interiorFabric, 0, 0.3, 0, { cast: false });
+  addBox(seat, 0.84, 0.95, 0.17, interiorFabric, 0, 0.82, -0.33, { cast: false });
+  addBox(seat, 0.46, 0.26, 0.15, interiorFabric, 0, 1.42, -0.37, { cast: false });
+  for (const side of [-1, 1]) {
+    addBox(seat, 0.06, 1.0, 0.06, materials.aluminum, side * 0.42, 0.45, -0.2, { cast: false });
+    addBox(seat, 0.13, 0.06, 0.58, consoleRubber, side * 0.51, 0.55, 0.0, { cast: false });
+    addBox(seat, 0.08, 0.03, 0.42, materials.aluminum, side * 0.51, 0.48, 0.0, { cast: false });
+    addBeam(seat, new THREE.Vector3(side * 0.42, 0.95, -0.3), new THREE.Vector3(side * 0.42, 1.38, -0.36), 0.028, materials.aluminum, { cast: false });
+  }
+  addBox(seat, 0.7, 0.05, 0.08, materials.darkMetal, 0, 0.05, 0.24, { cast: false });
+  addBeam(seat, new THREE.Vector3(-0.32, -0.25, 0.0), new THREE.Vector3(-0.32, 0.2, 0.0), 0.04, materials.titanium, { cast: false });
+  addBeam(seat, new THREE.Vector3(0.32, -0.25, 0.0), new THREE.Vector3(0.32, 0.2, 0.0), 0.04, materials.titanium, { cast: false });
+  addBox(seat, 0.64, 0.05, 0.05, materials.darkMetal, 0, 0.02, 0.04, { cast: false });
+  return seat;
+}
+const pilotSeat = makeCrewSeat(-1.75, -3.33, 19.15, Math.PI / 2);
+makeCrewSeat(1.45, -3.33, 16.8, Math.PI / 2);
+makeCrewSeat(1.45, -3.33, 21.5, Math.PI / 2);
+
+/* 控制台底部平面金属地板 */
+const deckMetal = new THREE.MeshStandardMaterial({
+  color: 0x4b5250, metalness: 0.7, roughness: 0.4, envMapIntensity: 0.65
+});
+const consoleDeck = addBox(interior, 4.0, 0.07, 4.65, deckMetal, 2.85, -2.82, 19.15, { cast: false, receive: true });
+for (let z = 16.98; z <= 21.3; z += 0.32) {
+  addBox(interior, 3.76, 0.014, 0.022, materials.aluminum, 2.85, -2.775, z, { cast: false });
+}
+addBox(interior, 4.0, 0.045, 0.07, materials.titanium, 2.85, -2.78, 16.84, { cast: false });
+addBox(interior, 4.0, 0.045, 0.07, materials.titanium, 2.85, -2.78, 21.46, { cast: false });
+addBox(interior, 0.07, 0.045, 4.65, materials.titanium, 0.86, -2.78, 19.15, { cast: false });
+addBox(interior, 0.07, 0.045, 4.65, materials.titanium, 4.84, -2.78, 19.15, { cast: false });
+
+/* 脚下方向舵踏板 */
+for (const side of [-1, 1]) {
+  const pedal = addBox(interior, 0.28, 0.06, 0.42, consoleRubber, 0.2, -3.98, 19.15 + side * 0.32, { cast: false });
+  pedal.rotation.z = -0.16;
+  addBox(interior, 0.28, 0.12, 0.06, materials.aluminum, 0.38, -3.94, 19.15 + side * 0.32, { cast: false });
+}
+
+/* 控制台局部照明 */
+const consoleGlow = new THREE.PointLight(0x9fd6cb, 2.6, 3.4, 2);
+consoleGlow.position.set(1.45, -1.15, 19.15);
+interior.add(consoleGlow);
+const consoleWarmLight = new THREE.PointLight(0xffd1a0, 0.8, 3.6, 2);
+consoleWarmLight.position.set(1.1, 0.55, 18.1);
+interior.add(consoleWarmLight);
+
+/* 走廊地面导向灯 */
+addBox(interior, 0.1, 0.04, 9.0, materials.lampSoft, 0, -3.57, 20.2, { cast: false });
+
+/* 观察舱顶部灯带与座位补光 */
+for (const z of [17.6, 19.5, 21.4]) {
+  addBox(interior, 1.7, 0.035, 0.14, materials.lampSoft, 0, 4.68, z, { cast: false });
+}
+const cabinFillLight = new THREE.PointLight(0xffd8ac, 26, 15, 2);
+cabinFillLight.position.set(0, 2.6, 19.5);
+interior.add(cabinFillLight);
+const cabinLowerFill = new THREE.PointLight(0xbfd2cf, 9, 8, 2);
+cabinLowerFill.position.set(-0.6, -1.5, 18.4);
+interior.add(cabinLowerFill);
+
+/* 舱内补光：暖白、低照度，照亮玻璃后方的结构 */
+const interiorLightA = new THREE.PointLight(0xffd6a6, 22, 15, 2);
+interiorLightA.position.set(0, 0.7, 17.8);
+interior.add(interiorLightA);
+const interiorLightB = new THREE.PointLight(0xffe0b5, 18, 14, 2);
+interiorLightB.position.set(0.8, -0.5, 22.1);
+interior.add(interiorLightB);
+const interiorLightC = new THREE.PointLight(0xffc78f, 10, 9, 2);
+interiorLightC.position.set(-0.4, 1.4, 19.6);
+interior.add(interiorLightC);
+
+/* ---- 6.3 设备服务舱 ---- */
+const serviceModule = new THREE.Group();
+stationBody.add(serviceModule);
+tagInfo(serviceModule, 'service');
+
+const serviceMain = makeZCylinder(4.55, 4.34, 11.9, 48, materials.hull);
+serviceMain.position.set(0, 0, 4.95);
+serviceModule.add(serviceMain);
+
+const serviceGoldBand = makeZCylinder(4.57, 4.57, 4.3, 48, materials.goldFoil, true);
+serviceGoldBand.position.set(0, 0, 4.7);
+serviceModule.add(serviceGoldBand);
+
+for (const z of [-1.0, 10.8]) {
+  addTorus(serviceModule, 4.54, 0.11, 8, 56, materials.darkMetal, 0, 0, z);
+}
+for (let i = 0; i < 8; i++) {
+  const angle = i / 8 * TAU;
+  addBeam(serviceModule, new THREE.Vector3(Math.cos(angle) * 4.58, Math.sin(angle) * 4.58, 1.1), new THREE.Vector3(Math.cos(angle) * 4.58, Math.sin(angle) * 4.58, 9.6), 0.06, materials.aluminum, { cast: false });
+}
+for (let i = 0; i < 6; i++) {
+  const angle = i / 6 * TAU + 0.3;
+  addHullPanel(serviceModule, angle, 4.52, i % 2 ? 3.1 : 7.3, 1.0, 1.7, 0.15, i % 2 ? materials.hullShade : materials.hull);
+  const angle2 = angle + 0.23;
+  addHullPanel(serviceModule, angle2, 4.6, 5.9, 0.45, 0.8, 0.08, materials.goldDark);
+}
+for (let i = 0; i < 10; i++) {
+  const angle = i / 10 * TAU;
+  const x = Math.cos(angle) * 4.62;
+  const y = Math.sin(angle) * 4.62;
+  addBeam(serviceModule, new THREE.Vector3(x, y, -0.9), new THREE.Vector3(x, y, 10.7), 0.028, materials.copper, { cast: false });
+}
+
+/* 服务舱两侧的球形高压气瓶 */
+for (const side of [-1, 1]) {
+  const tank = new THREE.Mesh(new THREE.SphereGeometry(1.15, 20, 14), materials.hullShade);
+  tank.position.set(side * 4.75, side * 1.0, 8.7);
+  tank.castShadow = true;
+  tank.receiveShadow = true;
+  serviceModule.add(tank);
+  addTorus(serviceModule, 1.16, 0.06, 6, 28, materials.titanium, side * 4.75, side * 1.0, 8.7);
+}
+
+/* 服务舱顶部设备基座与检修盖 */
+addBox(serviceModule, 2.6, 0.34, 3.8, materials.titanium, 0, 4.62, 2.5);
+for (let i = 0; i < 3; i++) {
+  addBox(serviceModule, 1.6 - i * 0.2, 0.2, 0.8, i === 1 ? materials.goldFoil : materials.hullShade, -0.4 + i * 0.35, 4.86, 1.4 + i * 0.9);
+}
+
+/* ---- 6.4 后端推进舱 ---- */
+const propulsionModule = new THREE.Group();
+stationBody.add(propulsionModule);
+tagInfo(propulsionModule, 'propulsion');
+
+const propulsionMain = makeZCylinder(3.38, 3.64, 12.0, 40, materials.hullShade);
+propulsionMain.position.set(0, 0, -7.0);
+propulsionModule.add(propulsionMain);
+addTorus(propulsionModule, 3.67, 0.13, 8, 48, materials.darkMetal, 0, 0, -1.05);
+addTorus(propulsionModule, 3.34, 0.12, 8, 48, materials.titanium, 0, 0, -13.05);
+addTorus(propulsionModule, 3.4, 0.08, 6, 48, materials.goldDark, 0, 0, -9.8);
+
+for (let i = 0; i < 6; i++) {
+  const angle = i / 6 * TAU;
+  const x = Math.cos(angle) * 3.62;
+  const y = Math.sin(angle) * 3.62;
+  addBeam(propulsionModule, new THREE.Vector3(x, y, -2.0), new THREE.Vector3(x, y, -12.4), 0.055, materials.titanium, { cast: false });
+  addBox(propulsionModule, 0.32, 0.62, 1.1, i % 2 ? materials.goldDark : materials.hull, Math.cos(angle) * 3.55, Math.sin(angle) * 3.55, -5.4);
+}
+
+/* 主发动机喷管：旋转体轮廓，深色钛合金，内部不发光，保持静谧 */
+const nozzleProfile = [];
+for (let i = 0; i <= 12; i++) {
+  const t = i / 12;
+  nozzleProfile.push(new THREE.Vector2(0.55 + Math.pow(t, 1.7) * 2.55, -t * 3.5));
+}
+const nozzleGeometry = new THREE.LatheGeometry(nozzleProfile, 40);
+const nozzle = new THREE.Mesh(nozzleGeometry, materials.darkMetal);
+nozzle.rotation.x = -Math.PI / 2;
+nozzle.position.set(0, 0, -13.0);
+nozzle.castShadow = true;
+nozzle.receiveShadow = true;
+propulsionModule.add(nozzle);
+const nozzleInner = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 2.62, 3.3, 36, 1, true), materials.blackMetal);
+nozzleInner.rotation.x = Math.PI / 2;
+nozzleInner.position.z = -14.75;
+propulsionModule.add(nozzleInner);
+addTorus(propulsionModule, 2.95, 0.16, 8, 48, materials.titanium, 0, 0, -16.5);
+addTorus(propulsionModule, 1.32, 0.1, 8, 32, materials.goldDark, 0, 0, -12.4);
+
+for (let i = 0; i < 4; i++) {
+  const angle = i / 4 * TAU + Math.PI / 4;
+  const x = Math.cos(angle) * 2.55;
+  const y = Math.sin(angle) * 2.55;
+  const thruster = addCylinder(propulsionModule, 0.28, 0.46, 1.2, 12, materials.titanium, x, y, -13.4);
+  thruster.rotation.x = Math.PI / 2;
+  addTorus(propulsionModule, 0.32, 0.05, 6, 16, materials.darkMetal, x, y, -14.0);
+}
+
+/* ---- 6.5 外部纵桁与截面支架 ---- */
+const trussGroup = new THREE.Group();
+stationBody.add(trussGroup);
+tagInfo(trussGroup, 'service');
+
+const trussZStart = -14.0;
+const trussZEnd = 29.0;
+const trussY = 6.15;
+const trussHalf = 0.56;
+for (const x of [-trussHalf, trussHalf]) {
+  for (const y of [trussY - trussHalf, trussY + trussHalf]) {
+    addBeam(trussGroup, new THREE.Vector3(x, y, trussZStart), new THREE.Vector3(x, y, trussZEnd), 0.075, materials.aluminum, { cast: true });
+  }
+}
+for (let z = trussZStart; z <= trussZEnd; z += 3.2) {
+  addBeam(trussGroup, new THREE.Vector3(-trussHalf, trussY - trussHalf, z), new THREE.Vector3(trussHalf, trussY + trussHalf, z), 0.04, materials.titanium, { cast: false });
+  addBeam(trussGroup, new THREE.Vector3(trussHalf, trussY - trussHalf, z), new THREE.Vector3(-trussHalf, trussY + trussHalf, z), 0.04, materials.titanium, { cast: false });
+  addBeam(trussGroup, new THREE.Vector3(-trussHalf, trussY, z), new THREE.Vector3(trussHalf, trussY, z), 0.045, materials.titanium, { cast: false });
+}
+for (const z of [-11.0, -4.0, 10.5, 24.0]) {
+  addBeam(trussGroup, new THREE.Vector3(0, 4.6, z), new THREE.Vector3(0, trussY - trussHalf, z), 0.08, materials.aluminum, { cast: false });
+  addBeam(trussGroup, new THREE.Vector3(-2.1, 4.75, z), new THREE.Vector3(-0.4, trussY - trussHalf, z), 0.055, materials.titanium, { cast: false });
+  addBeam(trussGroup, new THREE.Vector3(2.1, 4.75, z), new THREE.Vector3(0.4, trussY - trussHalf, z), 0.055, materials.titanium, { cast: false });
+}
+/* 桁架上的电缆槽 */
+for (const side of [-1, 1]) {
+  addBeam(trussGroup, new THREE.Vector3(side * 0.82, trussY - 0.18, -11.5), new THREE.Vector3(side * 0.82, trussY - 0.18, 27.5), 0.032, materials.copper, { cast: false });
+}
+
+/* 底部设备基座 */
+for (const z of [-8.0, 1.0, 8.0]) {
+  addBox(stationBody, 2.4, 0.32, 1.4, materials.titanium, 0, -4.55, z);
+  addBox(stationBody, 1.2, 0.16, 0.9, materials.goldDark, 0, -4.72, z);
+}
+
+/* ---- 6.6 顶部散热阵列 ---- */
+const radiatorAssembly = new THREE.Group();
+stationBody.add(radiatorAssembly);
+tagInfo(radiatorAssembly, 'radiator');
+
+const radiatorMastY = 8.65;
+for (const x of [-1.25, 1.25]) {
+  addBeam(radiatorAssembly, new THREE.Vector3(x, 5.05, 2.6), new THREE.Vector3(x, radiatorMastY, 2.6), 0.13, materials.aluminum);
+}
+addBox(radiatorAssembly, 8.3, 0.28, 0.5, materials.titanium, 0, radiatorMastY, 2.6);
+addBox(radiatorAssembly, 0.5, 0.5, 1.3, materials.darkMetal, 0, 4.95, 2.6);
+
+function makeRadiatorPanel(xCenter, width, height) {
+  const panel = new THREE.Group();
+  radiatorAssembly.add(panel);
+  const face = addBox(panel, width, height, 0.16, materials.radiator, xCenter, radiatorMastY + height / 2 + 0.2, 2.2);
+  face.castShadow = true;
+  face.receiveShadow = true;
+  for (const side of [-1, 1]) {
+    addBox(panel, 0.11, height + 0.24, 0.25, materials.radiatorFin, xCenter + side * (width / 2 + 0.06), radiatorMastY + height / 2 + 0.2, 2.2);
+  }
+  for (let i = 0; i < 9; i++) {
+    addBox(panel, width - 0.25, 0.05, 0.11, materials.radiatorFin, xCenter, radiatorMastY + 0.82 + i * (height - 1.25) / 8, 2.31, { cast: false });
+  }
+  for (let i = 0; i < 5; i++) {
+    addCylinder(panel, 0.035, 0.035, height - 0.55, 6, materials.copper, xCenter - width / 2 + 0.45 + i * (width - 0.9) / 4, radiatorMastY + height / 2 + 0.2, 2.35);
+  }
+  addBeam(panel, new THREE.Vector3(xCenter - width / 2 + 0.2, radiatorMastY + 0.35, 2.2), new THREE.Vector3(xCenter - width / 2 + 0.2, radiatorMastY + height + 0.3, 2.2), 0.07, materials.aluminum, { cast: false });
+  return panel;
+}
+makeRadiatorPanel(-2.35, 4.1, 6.7);
+makeRadiatorPanel(2.35, 4.1, 6.7);
+
+/* ---- 6.7 碟形通信天线与小雷达 ---- */
+const antennaAssembly = new THREE.Group();
+stationBody.add(antennaAssembly);
+tagInfo(antennaAssembly, 'antenna');
+
+const antennaBase = addCylinder(antennaAssembly, 0.52, 0.68, 0.9, 16, materials.titanium, 3.45, 6.3, 27.0);
+const antennaGimbal = new THREE.Mesh(new THREE.SphereGeometry(0.44, 16, 10), materials.polished);
+antennaGimbal.position.set(3.45, 6.85, 27.0);
+antennaAssembly.add(antennaGimbal);
+
+const dishGroup = new THREE.Group();
+dishGroup.position.set(3.45, 7.28, 27.0);
+dishGroup.rotation.x = 0.54;
+dishGroup.rotation.z = -0.12;
+antennaAssembly.add(dishGroup);
+const dishProfile = [];
+for (let i = 0; i <= 14; i++) {
+  const t = i / 14;
+  dishProfile.push(new THREE.Vector2(0.08 + t * 2.1, t * t * 0.52));
+}
+const dishGeometry = new THREE.LatheGeometry(dishProfile, 36);
+const dishMaterial = new THREE.MeshStandardMaterial({
+  color: 0xd4d6d1,
+  metalness: 0.55,
+  roughness: 0.42,
+  side: THREE.DoubleSide,
+  envMapIntensity: 0.8
+});
+const dish = new THREE.Mesh(dishGeometry, dishMaterial);
+dish.castShadow = true;
+dish.receiveShadow = true;
+dishGroup.add(dish);
+dishGroup.add(new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.045, 6, 48), materials.aluminum));
+for (let i = 0; i < 4; i++) {
+  const angle = i / 4 * TAU;
+  addBeam(dishGroup, new THREE.Vector3(Math.cos(angle) * 1.75, 0.55, Math.sin(angle) * 1.75), new THREE.Vector3(0, 2.15, 0), 0.025, materials.aluminum, { cast: false });
+}
+const feedHorn = addCylinder(dishGroup, 0.15, 0.23, 0.42, 12, materials.titanium, 0, 2.1, 0);
+feedHorn.rotation.z = 0.0;
+addTorus(dishGroup, 2.22, 0.04, 6, 48, materials.titanium, 0, 0.02, 0);
+
+/* 小雷达传感器：缓慢自转的相控阵 */
+const radarAssembly = new THREE.Group();
+radarAssembly.position.set(-3.6, 5.82, 14.4);
+antennaAssembly.add(radarAssembly);
+addCylinder(radarAssembly, 0.2, 0.28, 0.8, 12, materials.titanium, 0, 0, 0);
+const radarHead = new THREE.Group();
+radarHead.position.y = 0.7;
+radarAssembly.add(radarHead);
+const radarPanel = addBox(radarHead, 1.45, 0.16, 0.82, materials.darkMetal, 0, 0.24, 0.25);
+radarPanel.rotation.x = -0.34;
+addBox(radarHead, 0.32, 0.38, 0.32, materials.hullShade, 0, 0, 0);
+addBox(radarHead, 0.9, 0.08, 0.54, materials.aluminum, 0, 0.36, 0.34);
+
+/* 天线附近的小型全向天线杆 */
+addBeam(antennaAssembly, new THREE.Vector3(-3.4, 5.1, 20.0), new THREE.Vector3(-3.4, 7.8, 20.0), 0.04, materials.titanium, { cast: false });
+addCylinder(antennaAssembly, 0.16, 0.16, 0.25, 10, materials.darkMetal, -3.4, 7.95, 20.0);
+
+/* ---- 6.8 环形重力舱 ---- */
+const ringAssembly = new THREE.Group();
+stationBody.add(ringAssembly);
+tagInfo(ringAssembly, 'ring');
+
+const ringCenterZ = 7.0;
+const ringMajorRadius = 19.0;
+const ringTubeRadius = 2.38;
+
+/* 固定环座 */
+addTorus(ringAssembly, 4.65, 0.32, 8, 64, materials.titanium, 0, 0, ringCenterZ);
+for (let i = 0; i < 4; i++) {
+  const angle = i / 4 * TAU + Math.PI / 4;
+  const inner = new THREE.Vector3(Math.cos(angle) * 4.75, Math.sin(angle) * 4.75, ringCenterZ);
+  const outer = new THREE.Vector3(Math.cos(angle) * (ringMajorRadius - ringTubeRadius), Math.sin(angle) * (ringMajorRadius - ringTubeRadius), ringCenterZ);
+  addLatticeBeam(ringAssembly, inner, outer, 0.9, materials.aluminum);
+  addCylinder(ringAssembly, 0.38, 0.38, 0.55, 12, materials.darkMetal, inner.x, inner.y, inner.z);
+}
+
+/* 旋转环 */
+const ringRotor = new THREE.Group();
+ringRotor.position.z = ringCenterZ;
+ringAssembly.add(ringRotor);
+tagInfo(ringRotor, 'ring');
+
+const ringMap = hullTextures.map.clone();
+ringMap.repeat.set(11, 2.2);
+ringMap.needsUpdate = true;
+const ringBump = hullTextures.bump.clone();
+ringBump.repeat.set(11, 2.2);
+ringBump.needsUpdate = true;
+const ringHullMaterial = new THREE.MeshStandardMaterial({
+  color: 0xf8f6ef,
+  map: ringMap,
+  bumpMap: ringBump,
+  bumpScale: 0.045,
+  metalness: 0.2,
+  roughness: 0.47,
+  envMapIntensity: 0.9
+});
+const ringTorus = new THREE.Mesh(new THREE.TorusGeometry(ringMajorRadius, ringTubeRadius, 22, 128), ringHullMaterial);
+ringTorus.castShadow = true;
+ringTorus.receiveShadow = true;
+ringTorus.userData.infoKey = 'ring';
+ringRotor.add(ringTorus);
+
+/* 环外隔热蒙皮的分段箍带与金色隔热箔 */
+const ribNormal = new THREE.Vector3(0, 0, 1);
+for (let i = 0; i < 18; i++) {
+  const angle = i / 18 * TAU + 0.03;
+  const tangent = new THREE.Vector3(-Math.sin(angle), Math.cos(angle), 0);
+  const rib = new THREE.Mesh(
+    new THREE.TorusGeometry(ringTubeRadius + 0.035, 0.052, 6, 22),
+    i % 3 === 0 ? materials.titanium : materials.darkMetal
+  );
+  rib.position.set(Math.cos(angle) * ringMajorRadius, Math.sin(angle) * ringMajorRadius, 0);
+  rib.quaternion.setFromUnitVectors(ribNormal, tangent);
+  rib.castShadow = false;
+  rib.receiveShadow = true;
+  ringRotor.add(rib);
+}
+
+/* 不规则金色多层隔热箔，避免规则赛道条纹感 */
+const foilPatches = [
+  [0.08, 0.34], [0.56, 0.22], [1.02, 0.48], [1.74, 0.19],
+  [2.18, 0.31], [2.84, 0.22], [3.46, 0.44], [4.22, 0.24], [5.26, 0.37]
+];
+for (let i = 0; i < foilPatches.length; i++) {
+  const [arcStart, arcLength] = foilPatches[i];
+  const goldArc = new THREE.Mesh(
+    new THREE.TorusGeometry(ringMajorRadius, ringTubeRadius + 0.022, 12, 24, arcLength),
+    i % 2 === 0 ? materials.goldFoil : materials.goldDark
+  );
+  goldArc.rotation.z = arcStart;
+  goldArc.castShadow = true;
+  goldArc.receiveShadow = true;
+  goldArc.userData.infoKey = 'ring';
+  ringRotor.add(goldArc);
+}
+
+/* 环外壁的小型检修盖与散热百叶 */
+for (let i = 0; i < 8; i++) {
+  const angle = i / 8 * TAU + 0.42;
+  const cover = new THREE.Group();
+  cover.position.set(Math.cos(angle) * (ringMajorRadius + ringTubeRadius * 0.97), Math.sin(angle) * (ringMajorRadius + ringTubeRadius * 0.97), 0);
+  cover.rotation.z = angle;
+  ringRotor.add(cover);
+  addBox(cover, 0.14, 0.95, 1.35, materials.hullShade, 0, 0, 0, { cast: false });
+  for (let louver = 0; louver < 5; louver++) {
+    addBox(cover, 0.18, 0.08, 0.9, materials.darkMetal, 0.03, -0.34 + louver * 0.17, 0, { cast: false });
+  }
+  addBox(cover, 0.2, 0.12, 0.2, materials.goldDark, 0.04, 0.55, 0.4, { cast: false });
+}
+
+/* 环舱小舷窗 + 内部暖光。外壁无法做真实开口时，以深框、玻璃和发光窗芯表现。 */
+const ringWindowGlass = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff,
+  metalness: 0.0,
+  roughness: 0.05,
+  transmission: 0.96,
+  thickness: 0.22,
+  ior: 1.45,
+  clearcoat: 1,
+  clearcoatRoughness: 0.04,
+  envMapIntensity: 0.65
+});
+const ringWindowGlow = new THREE.MeshStandardMaterial({
+  color: 0x1a1209,
+  emissive: 0xffb76e,
+  emissiveIntensity: 2.2,
+  roughness: 0.6
+});
+for (let i = 0; i < 16; i++) {
+  const angle = i / 16 * TAU + 0.06;
+  const windowGroup = new THREE.Group();
+  windowGroup.position.set(Math.cos(angle) * (ringMajorRadius + ringTubeRadius * 0.92), Math.sin(angle) * (ringMajorRadius + ringTubeRadius * 0.92), 0);
+  windowGroup.rotation.z = angle;
+  ringRotor.add(windowGroup);
+  const frame = addCylinder(windowGroup, 0.72, 0.72, 0.26, 18, materials.darkMetal, 0, 0, 0, { cast: false });
+  frame.rotation.z = -Math.PI / 2;
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.46, 20), ringWindowGlow);
+  glow.rotation.y = Math.PI / 2;
+  glow.position.x = 0.07;
+  windowGroup.add(glow);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.56, 24), ringWindowGlass);
+  glass.rotation.y = Math.PI / 2;
+  glass.position.x = 0.15;
+  glass.userData.infoKey = 'ringWindow';
+  windowGroup.add(glass);
+  const outerFrame = addTorus(windowGroup, 0.59, 0.055, 6, 24, materials.titanium, 0.17, 0, 0, { cast: false });
+  outerFrame.rotation.y = Math.PI / 2;
+}
+
+/* 环外散热板与检修口 */
+for (let i = 0; i < 4; i++) {
+  const angle = i / 4 * TAU + 0.3;
+  const group = new THREE.Group();
+  group.position.set(Math.cos(angle) * (ringMajorRadius + ringTubeRadius + 0.4), Math.sin(angle) * (ringMajorRadius + ringTubeRadius + 0.4), 0);
+  group.rotation.z = angle;
+  ringRotor.add(group);
+  const panel = addBox(group, 0.18, 4.8, 6.4, materials.radiator, 0, 0, 0);
+  panel.userData.infoKey = 'radiator';
+  for (let f = 0; f < 8; f++) {
+    addBox(group, 0.07, 0.12, 5.7, materials.radiatorFin, 0.14, -2.1 + f * 0.58, 0, { cast: false });
+  }
+  addBeam(group, new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.9, 0, 0), 0.12, materials.aluminum, { cast: false });
+  addBeam(group, new THREE.Vector3(0, 2.25, 0), new THREE.Vector3(-1.0, 2.8, 0), 0.06, materials.aluminum, { cast: false });
+  addBeam(group, new THREE.Vector3(0, -2.25, 0), new THREE.Vector3(-1.0, -2.8, 0), 0.06, materials.aluminum, { cast: false });
+}
+for (let i = 0; i < 3; i++) {
+  const angle = i / 3 * TAU + 0.9;
+  const hatchGroup = new THREE.Group();
+  hatchGroup.position.set(Math.cos(angle) * (ringMajorRadius + ringTubeRadius * 0.97), Math.sin(angle) * (ringMajorRadius + ringTubeRadius * 0.97), 0);
+  hatchGroup.rotation.z = angle;
+  ringRotor.add(hatchGroup);
+  addBox(hatchGroup, 0.2, 1.05, 1.55, materials.hullShade, 0, 0, 0);
+  addBox(hatchGroup, 0.24, 0.14, 0.62, materials.darkMetal, 0.04, 0.12, 0.0);
+  addHullPanel(hatchGroup, 0, 0.13, 0.6, 0.4, 0.4, 0.05, materials.titanium);
+}
+
+/* ---- 6.9 太阳能帆板 ---- */
+const solarAssembly = new THREE.Group();
+stationBody.add(solarAssembly);
+tagInfo(solarAssembly, 'solar');
+
+function buildSolarWing(side) {
+  const wing = new THREE.Group();
+  solarAssembly.add(wing);
+  tagInfo(wing, 'solar');
+
+  const rootX = side * 5.1;
+  const z = -4.2;
+  const joint = addCylinder(wing, 0.8, 0.8, 0.9, 20, materials.titanium, rootX, 0, z);
+  joint.rotation.z = Math.PI / 2;
+  addTorus(wing, 0.82, 0.07, 8, 24, materials.darkMetal, rootX - side * 0.15, 0, z);
+  addTorus(wing, 0.82, 0.07, 8, 24, materials.darkMetal, rootX + side * 0.4, 0, z);
+
+  /* 双梁伸缩臂 */
+  for (const y of [-0.54, 0.54]) {
+    addBeam(wing, new THREE.Vector3(rootX + side * 0.6, y, z), new THREE.Vector3(side * 9.65, y, z), 0.08, materials.aluminum);
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = side * (6.2 + i * 0.58);
+    addBeam(wing, new THREE.Vector3(x, -0.54, z), new THREE.Vector3(x, 0.54, z), 0.035, materials.titanium, { cast: false });
+  }
+  addBeam(wing, new THREE.Vector3(side * 5.8, -0.54, z), new THREE.Vector3(side * 9.1, 0.54, z), 0.035, materials.titanium, { cast: false });
+  addBeam(wing, new THREE.Vector3(side * 5.8, 0.54, z), new THREE.Vector3(side * 9.1, -0.54, z), 0.035, materials.titanium, { cast: false });
+
+  const panelGeometry = new THREE.BoxGeometry(9.1, 8.0, 0.14);
+  const panelMaterials = [
+    materials.aluminum, materials.aluminum,
+    materials.aluminum, materials.aluminum,
+    materials.solarCell, materials.solarCell
+  ];
+  const panel1 = new THREE.Mesh(panelGeometry, panelMaterials);
+  panel1.position.set(side * 14.55, 0, z);
+  panel1.castShadow = true;
+  panel1.receiveShadow = true;
+  panel1.userData.infoKey = 'solar';
+  wing.add(panel1);
+
+  const panel2 = new THREE.Mesh(panelGeometry, panelMaterials);
+  panel2.position.set(side * 24.15, 0, z);
+  panel2.castShadow = true;
+  panel2.receiveShadow = true;
+  panel2.userData.infoKey = 'solar';
+  wing.add(panel2);
+
+  /* 铝合金框架：边框、横梁、背侧加强梁 */
+  for (const [centerX, width] of [[side * 14.55, 9.1], [side * 24.15, 9.1]]) {
+    for (const y of [-4.12, 4.12]) {
+      addBox(wing, width + 0.18, 0.12, 0.24, materials.aluminum, centerX, y, z);
+    }
+    for (const xOffset of [-4.6, 0, 4.6]) {
+      addBox(wing, 0.11, 8.2, 0.22, materials.aluminum, centerX + xOffset, 0, z);
+    }
+    addBox(wing, 0.12, 7.9, 0.05, materials.titanium, centerX, 0, z - 0.11);
+    addBox(wing, 9.0, 0.07, 0.22, materials.titanium, centerX, 0, z - 0.13);
+    /* 背侧散热细管 */
+    for (const y of [-3.1, 2.9]) {
+      addBeam(wing, new THREE.Vector3(centerX - width / 2 + 0.2, y, z - 0.18), new THREE.Vector3(centerX + width / 2 - 0.2, y, z - 0.18), 0.024, materials.copper, { cast: false });
+    }
+  }
+  /* 帆板之间的短跨接桁架 */
+  addBeam(wing, new THREE.Vector3(side * 9.95, -3.2, z), new THREE.Vector3(side * 19.65, -3.2, z), 0.07, materials.aluminum, { cast: false });
+  addBeam(wing, new THREE.Vector3(side * 9.95, 3.2, z), new THREE.Vector3(side * 19.65, 3.2, z), 0.07, materials.aluminum, { cast: false });
+  addBeam(wing, new THREE.Vector3(side * 14.8, -3.2, z), new THREE.Vector3(side * 19.65, 3.2, z), 0.035, materials.titanium, { cast: false });
+
+  /* 从转动关节回到舱体的线缆 */
+  addTubeCurve(wing, [
+    new THREE.Vector3(side * 9.1, 0.45, z + 0.05),
+    new THREE.Vector3(side * 7.4, 0.8, z + 0.2),
+    new THREE.Vector3(side * 5.7, 0.75, z + 0.55),
+    new THREE.Vector3(side * 4.7, 0.2, z + 0.9)
+  ], 0.035, 24, materials.cable);
+  addTubeCurve(wing, [
+    new THREE.Vector3(side * 9.1, -0.45, z + 0.08),
+    new THREE.Vector3(side * 7.2, -0.7, z + 0.25),
+    new THREE.Vector3(side * 5.6, -0.5, z + 0.6),
+    new THREE.Vector3(side * 4.65, 0.0, z + 0.95)
+  ], 0.03, 24, materials.copper);
+}
+buildSolarWing(-1);
+buildSolarWing(1);
+
+/* ---- 6.10 太空碎片（数量克制，金属高光） ---- */
+const debrisGroup = new THREE.Group();
+station.add(debrisGroup);
+const debrisMaterials = [materials.aluminum, materials.titanium, materials.goldDark, materials.blackMetal];
+const debrisGeometryList = [
+  new THREE.BoxGeometry(1, 0.3, 0.5),
+  new THREE.TetrahedronGeometry(0.55),
+  new THREE.CylinderGeometry(0.18, 0.18, 0.8, 5),
+  new THREE.BoxGeometry(0.35, 0.12, 0.9)
+];
+const debrisItems = [];
+const debrisRand = mulberry32(1441);
+for (let i = 0; i < 14; i++) {
+  const angle = debrisRand() * TAU;
+  const radius = 12 + debrisRand() * 60;
+  const y = (debrisRand() - 0.5) * 38;
+  const x = Math.cos(angle) * radius;
+  const z = Math.sin(angle) * radius - 4;
+  const mesh = new THREE.Mesh(
+    debrisGeometryList[i % debrisGeometryList.length],
+    debrisMaterials[i % debrisMaterials.length]
+  );
+  const scale = 0.12 + debrisRand() * 0.45;
+  mesh.scale.setScalar(scale);
+  mesh.position.set(x, y, z);
+  mesh.rotation.set(debrisRand() * TAU, debrisRand() * TAU, debrisRand() * TAU);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  debrisGroup.add(mesh);
+  debrisItems.push({
+    mesh,
+    velocity: new THREE.Vector3(
+      (debrisRand() - 0.5) * 0.32,
+      (debrisRand() - 0.5) * 0.18,
+      (debrisRand() - 0.5) * 0.32
+    ),
+    spin: new THREE.Vector3(
+      (debrisRand() - 0.5) * 0.45,
+      (debrisRand() - 0.5) * 0.45,
+      (debrisRand() - 0.5) * 0.45
+    )
+  });
+}
+
+/* 将夜面影像提纯成一张只保留城市灯的发光贴图：去掉暗蓝底色，增强点状光源 */
+function makeCityLightsTexture(sourceImage) {
+  if (!sourceImage) return null;
+  const width = 2048;
+  const height = 1024;
+  const canvas = canvasOf(width, height);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(sourceImage, 0, 0, width, height);
+  const source = ctx.getImageData(0, 0, width, height);
+  const output = ctx.createImageData(width, height);
+  const src = source.data;
+  const dst = output.data;
+  for (let i = 0; i < src.length; i += 4) {
+    const luminance = (src[i] * 0.299 + src[i + 1] * 0.587 + src[i + 2] * 0.114) / 255;
+    if (luminance < 0.12) continue;
+    const strength = Math.min(1, Math.pow((luminance - 0.1) / 0.6, 0.72));
+    dst[i] = 255 * strength;
+    dst[i + 1] = 204 * strength;
+    dst[i + 2] = 138 * strength;
+    dst[i + 3] = 255;
+  }
+  ctx.putImageData(output, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/* ============================================================
+   7. 地球系统
+   ============================================================ */
+const fallbackEarth = makeFallbackEarthTextures();
+const earthSystem = new THREE.Group();
+scene.add(earthSystem);
+tagInfo(earthSystem, 'earth');
+
+const earthTilt = new THREE.Group();
+earthTilt.rotation.z = THREE.MathUtils.degToRad(23.4);
+earthSystem.add(earthTilt);
+
+const earthSpinGroup = new THREE.Group();
+earthTilt.add(earthSpinGroup);
+
+/* 昼面与夜面合并在一张地球表面着色器中：
+   夜灯使用同一球面深度，避免独立夜面球在超大尺度下被地表遮住。 */
+const EARTH_NIGHT_STRENGTH = 5.0;
+const earthSurfaceUniforms = {
+  uSunDir: { value: SUN_DIRECTION.clone() }
+};
+
+const initialCityLights = makeCityLightsTexture(fallbackEarth.night.image);
+const earthDayMaterial = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  map: fallbackEarth.day,
+  bumpMap: fallbackEarth.day,
+  bumpScale: 0.018,
+  emissive: 0xffe2c2,
+  emissiveMap: initialCityLights,
+  emissiveIntensity: EARTH_NIGHT_STRENGTH,
+  metalness: 0.0,
+  roughness: 0.84,
+  envMapIntensity: 0.25
+});
+earthDayMaterial.customProgramCacheKey = () => 'earth-day-night-masked-v2';
+earthDayMaterial.onBeforeCompile = (shader) => {
+  shader.uniforms.uSunDir = earthSurfaceUniforms.uSunDir;
+
+  shader.vertexShader = shader.vertexShader.replace(
+    '#include <common>',
+    '#include <common>\nvarying vec3 vEarthWorldNormal;\nvarying vec3 vEarthWorldPosition;'
+  ).replace(
+    '#include <begin_vertex>',
+    '#include <begin_vertex>\nvEarthWorldNormal = normalize(mat3(modelMatrix) * normal);\nvEarthWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;'
+  );
+
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <common>',
+    `#include <common>
+    uniform vec3 uSunDir;
+    varying vec3 vEarthWorldNormal;
+    varying vec3 vEarthWorldPosition;`
+  ).replace(
+    '#include <emissivemap_fragment>',
+    `#include <emissivemap_fragment>
+    vec3 earthNormal = normalize(vEarthWorldNormal);
+    vec3 earthSunDir = normalize(uSunDir);
+    float earthSunDot = dot(earthNormal, earthSunDir);
+    float earthNightMask = 1.0 - smoothstep(-0.1, 0.16, earthSunDot);
+    totalEmissiveRadiance *= earthNightMask;
+
+    /* 海面高光：晨昏线附近形成一枚克制的太阳镜面反射 */
+    vec3 earthViewDir = normalize(cameraPosition - vEarthWorldPosition);
+    vec3 earthHalfDir = normalize(earthViewDir + earthSunDir);
+    float earthGlint = pow(max(dot(earthNormal, earthHalfDir), 0.0), 150.0);
+    earthGlint *= smoothstep(0.0, 0.22, earthSunDot);
+    totalEmissiveRadiance += vec3(0.50, 0.68, 0.92) * earthGlint * 0.6;`
+  );
+};
+
+const earthDay = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 160, 96), earthDayMaterial);
+earthDay.receiveShadow = false;
+earthDay.castShadow = false;
+earthDay.userData.infoKey = 'earth';
+earthSpinGroup.add(earthDay);
+
+const cloudSpinGroup = new THREE.Group();
+earthTilt.add(cloudSpinGroup);
+const cloudMaterial = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  map: fallbackEarth.clouds,
+  alphaMap: fallbackEarth.clouds,
+  transparent: true,
+  opacity: 0.72,
+  depthWrite: false,
+  alphaTest: 0.01,
+  roughness: 0.96,
+  metalness: 0.0,
+  envMapIntensity: 0.15
+});
+const earthClouds = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS * 1.019, 128, 64), cloudMaterial);
+earthClouds.userData.infoKey = 'earth';
+earthClouds.renderOrder = 2;
+cloudSpinGroup.add(earthClouds);
+earthSpinGroup.rotation.y = THREE.MathUtils.degToRad(38);
+cloudSpinGroup.rotation.y = earthSpinGroup.rotation.y + 0.22;
+
+/* 异步升级为 NASA/three.js 高清地表，失败则保留程序化纹理 */
+(async () => {
+  const [dayTexture, nightTexture, cloudTexture] = await Promise.all([
+    loadFirstTexture(EARTH_TEXTURE_SOURCES.day),
+    loadFirstTexture(EARTH_TEXTURE_SOURCES.night),
+    loadFirstTexture(EARTH_TEXTURE_SOURCES.clouds, { preferredTimeout: 10000, fallbackTimeout: 12000 })
+  ]);
+  if (dayTexture) {
+    earthDayMaterial.map = dayTexture;
+    earthDayMaterial.bumpMap = dayTexture;
+    earthDayMaterial.needsUpdate = true;
+  }
+  if (nightTexture) {
+    const cityLightsTexture = makeCityLightsTexture(nightTexture.image);
+    if (cityLightsTexture) {
+      const previousMap = earthDayMaterial.emissiveMap;
+      earthDayMaterial.emissiveMap = cityLightsTexture;
+      earthDayMaterial.needsUpdate = true;
+      if (previousMap && previousMap !== cityLightsTexture) previousMap.dispose();
+    }
+  }
+  if (cloudTexture) {
+    cloudMaterial.map = cloudTexture;
+    const alphaTexture = cloudTexture.clone();
+    alphaTexture.colorSpace = THREE.NoColorSpace;
+    alphaTexture.needsUpdate = true;
+    cloudMaterial.alphaMap = alphaTexture;
+    cloudMaterial.needsUpdate = true;
+  }
+})();
+
+/* ============================================================
+   8. 光照、太阳眩光、星空
+   ============================================================ */
+const sunTarget = new THREE.Object3D();
+scene.add(sunTarget);
+
+const sunLight = new THREE.DirectionalLight(0xfff1dd, 3.35);
+sunLight.position.copy(SUN_DIRECTION).multiplyScalar(650);
+sunLight.target = sunTarget;
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(IS_MOBILE ? 1024 : 2048, IS_MOBILE ? 1024 : 2048);
+sunLight.shadow.camera.left = -82;
+sunLight.shadow.camera.right = 82;
+sunLight.shadow.camera.top = 82;
+sunLight.shadow.camera.bottom = -82;
+sunLight.shadow.camera.near = 470;
+sunLight.shadow.camera.far = 850;
+sunLight.shadow.bias = -0.00035;
+sunLight.shadow.normalBias = 0.055;
+sunLight.shadow.radius = 2.5;
+scene.add(sunLight);
+
+/* 极弱地球反照补光：从地球方向照亮舱体底面，保留太阳阴影的明确交界 */
+const earthBounceTarget = new THREE.Object3D();
+scene.add(earthBounceTarget);
+const earthBounce = new THREE.DirectionalLight(0x7999b5, 0.36);
+earthBounce.castShadow = false;
+earthBounce.target = earthBounceTarget;
+scene.add(earthBounce);
+
+const hemisphereLight = new THREE.HemisphereLight(0x7a91a1, 0x1c1712, 0.26);
+scene.add(hemisphereLight);
+const ambientLight = new THREE.AmbientLight(0x25333c, 0.19);
+scene.add(ambientLight);
+
+/* 柔和太阳眩光：主光斑 + 两个弱光环 + 一个小光点，刻意压低强度 */
+const lensflare = new Lensflare();
+const flareMain = makeFlareTexture('main');
+const flareDot = makeFlareTexture('dot');
+
+/* ============================================================
+   太阳与月亮：远距离实体，不随空间站平移
+   ============================================================ */
+const SUN_VISUAL_DISTANCE = 7600;
+const SUN_VISUAL_RADIUS = 36;
+const MOON_VISUAL_DISTANCE = 72400;
+const MOON_RADIUS = 327;
+const MOON_DIRECTION = SUN_DIRECTION.clone().negate().applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(12)).normalize();
+
+const sunVisual = new THREE.Group();
+sunVisual.position.copy(SUN_DIRECTION).multiplyScalar(SUN_VISUAL_DISTANCE);
+scene.add(sunVisual);
+
+const sunDisc = new THREE.Mesh(
+  new THREE.SphereGeometry(SUN_VISUAL_RADIUS, 48, 32),
+  new THREE.MeshBasicMaterial({ color: 0xfff4d7, toneMapped: false })
+);
+sunVisual.add(sunDisc);
+
+const sunHaloMaterial = new THREE.SpriteMaterial({
+  map: flareMain,
+  color: 0xffd7a0,
+  transparent: true,
+  opacity: 0.72,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  depthTest: true,
+  toneMapped: false
+});
+const sunHalo = new THREE.Sprite(sunHaloMaterial);
+sunHalo.scale.setScalar(470);
+sunVisual.add(sunHalo);
+const sunOuterHaloMaterial = new THREE.SpriteMaterial({
+  map: flareMain,
+  color: 0xffb46a,
+  transparent: true,
+  opacity: 0.12,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  depthTest: true,
+  toneMapped: false
+});
+const sunOuterHalo = new THREE.Sprite(sunOuterHaloMaterial);
+sunOuterHalo.scale.setScalar(760);
+sunVisual.add(sunOuterHalo);
+
+/* 程序化月球降级纹理：无网络时仍有完整月面 */
+function makeMoonFallbackTexture() {
+  const w = 1024;
+  const h = 512;
+  const canvas = canvasOf(w, h);
+  const ctx = canvas.getContext('2d');
+  const rand = mulberry32(319);
+  ctx.fillStyle = '#999994';
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9; i++) {
+    const cx = rand() * w;
+    const cy = 80 + rand() * (h - 160);
+    const rx = 70 + rand() * 180;
+    const ry = 40 + rand() * 100;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
+    grad.addColorStop(0, 'rgba(73,74,75,.5)');
+    grad.addColorStop(0.7, 'rgba(90,91,92,.22)');
+    grad.addColorStop(1, 'rgba(120,120,116,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, rand() * TAU, 0, TAU);
+    ctx.fill();
+  }
+  for (let i = 0; i < 260; i++) {
+    const x = rand() * w;
+    const y = 24 + rand() * (h - 48);
+    const r = 1.5 + Math.pow(rand(), 2.2) * 22;
+    const g = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, 0, x, y, r);
+    g.addColorStop(0, 'rgba(72,73,74,.55)');
+    g.addColorStop(0.62, 'rgba(100,101,101,.3)');
+    g.addColorStop(0.88, 'rgba(205,205,198,.18)');
+    g.addColorStop(1, 'rgba(160,160,154,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+  for (let i = 0; i < 4200; i++) {
+    const v = 80 + rand() * 90;
+    ctx.fillStyle = `rgba(${v},${v},${v - 3},${0.04 + rand() * 0.1})`;
+    ctx.fillRect(rand() * w, rand() * h, 1, 1);
+  }
+  return makeTexture(canvas, { repeatX: 1, repeatY: 1, wrapX: THREE.RepeatWrapping, wrapY: THREE.ClampToEdgeWrapping });
+}
+
+const moonFallbackTexture = makeMoonFallbackTexture();
+const moonMaterial = new THREE.MeshStandardMaterial({
+  color: 0xf2f0ea,
+  map: moonFallbackTexture,
+  bumpMap: moonFallbackTexture,
+  bumpScale: 0.045,
+  metalness: 0.0,
+  roughness: 0.96,
+  envMapIntensity: 0.18
+});
+const moon = new THREE.Mesh(new THREE.SphereGeometry(MOON_RADIUS, 64, 48), moonMaterial);
+moon.position.copy(MOON_DIRECTION).multiplyScalar(MOON_VISUAL_DISTANCE);
+moon.rotation.y = 0.7;
+moon.castShadow = false;
+moon.receiveShadow = false;
+scene.add(moon);
+
+(async () => {
+  try {
+    const moonTexture = await loadImageTexture('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r165/examples/textures/planets/moon_1024.jpg', 8000);
+    moonMaterial.map = moonTexture;
+    moonMaterial.bumpMap = moonTexture;
+    moonMaterial.needsUpdate = true;
+  } catch (error) {
+    console.warn('[moon] texture source unavailable; using procedural moon.', error);
+  }
+})();
+
+lensflare.addElement(new LensflareElement(flareMain, 380, 0, 0xfff0d2));
+lensflare.addElement(new LensflareElement(flareDot, 28, 0.58, 0xffd9a3));
+
+/* Lensflare 单独在最终画面之上叠加，避开后期渲染目标与 MSAA 的兼容问题。
+   眩光位置仍严格由太阳光的世界坐标驱动。 */
+const flareScene = new THREE.Scene();
+const flareAnchor = new THREE.Object3D();
+flareScene.add(flareAnchor);
+flareAnchor.add(lensflare);
+
+/* 受控的屏幕空间光斑层：与 Lensflare 的遮挡渲染互补，保证眩光柔和不刺眼 */
+const flareOverlayScene = new THREE.Scene();
+const flareOverlayCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 10);
+flareOverlayCamera.position.z = 2;
+let flareOverlayEnabled = true;
+const flareOverlayGroup = new THREE.Group();
+flareOverlayScene.add(flareOverlayGroup);
+
+function makeOverlayFlareSprite(texture, color, scale, opacity, positionFactor) {
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    color,
+    transparent: true,
+    opacity,
+    blending: THREE.AdditiveBlending,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.setScalar(scale);
+  sprite.userData.baseScale = scale;
+  sprite.userData.baseOpacity = opacity;
+  sprite.userData.positionFactor = positionFactor;
+  flareOverlayGroup.add(sprite);
+  return sprite;
+}
+
+const glareHalo = makeOverlayFlareSprite(flareDot, 0xffe9c8, 0.72, 0.15, 1);
+const glareCore = makeOverlayFlareSprite(flareMain, 0xfff3dc, 0.34, 0.48, 1);
+const glareDotA = makeOverlayFlareSprite(flareDot, 0xffd394, 0.032, 0.28, 0.2);
+const glareDotB = makeOverlayFlareSprite(flareDot, 0xffd8a6, 0.055, 0.14, -0.68);
+
+const flareScreenDirection = new THREE.Vector3();
+const flareCameraDirection = new THREE.Vector3();
+const flareRaycaster = new THREE.Raycaster();
+let flareOcclusionTimer = 0;
+let flareOccluded = false;
+
+function updateFlareOverlay(dt) {
+  if (!flareOverlayEnabled) {
+    flareOverlayGroup.visible = false;
+    return;
+  }
+  flareCameraDirection.copy(sunVisual.position).applyMatrix4(camera.matrixWorldInverse);
+  if (flareCameraDirection.z >= 0) {
+    flareOverlayGroup.visible = false;
+    return;
+  }
+  flareScreenDirection.copy(sunVisual.position).project(camera);
+  if (flareScreenDirection.z < -1 || flareScreenDirection.z > 1 || Math.abs(flareScreenDirection.x) > 1.25 || Math.abs(flareScreenDirection.y) > 1.25) {
+    flareOverlayGroup.visible = false;
+    return;
+  }
+
+  flareOcclusionTimer -= dt;
+  if (flareOcclusionTimer <= 0) {
+    flareOcclusionTimer = 0.12;
+    const direction = new THREE.Vector3().subVectors(sunVisual.position, camera.position).normalize();
+    flareRaycaster.set(camera.position, direction);
+    flareRaycaster.near = 0.1;
+    flareRaycaster.far = Math.max(0.1, camera.position.distanceTo(sunVisual.position) - 2);
+    flareOccluded = flareRaycaster.intersectObjects([station, earthDay], true).length > 0;
+  }
+  flareOverlayGroup.visible = !flareOccluded;
+  if (flareOccluded) return;
+
+  const aspect = window.innerWidth / window.innerHeight;
+  const sx = flareScreenDirection.x * aspect;
+  const sy = flareScreenDirection.y;
+  for (const sprite of flareOverlayGroup.children) {
+    const factor = sprite.userData.positionFactor;
+    sprite.position.set(sx * factor, sy * factor, 0);
+    sprite.material.opacity = sprite.userData.baseOpacity;
+  }
+}
+
+
+/* 星空：自定义点着色器，部分星星缓慢微弱闪烁 */
+function createStarField() {
+  const count = IS_MOBILE ? 4200 : 6800;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  const phases = new Float32Array(count);
+  const flickers = new Float32Array(count);
+  const rand = mulberry32(2207);
+  const color = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const u = rand() * 2 - 1;
+    const theta = rand() * TAU;
+    const s = Math.sqrt(1 - u * u);
+    const radius = 85000 + rand() * 8000;
+    positions[i * 3] = s * Math.cos(theta) * radius;
+    positions[i * 3 + 1] = u * radius;
+    positions[i * 3 + 2] = s * Math.sin(theta) * radius;
+    const warmth = rand();
+    if (warmth > 0.82) color.setHSL(0.08, 0.24, 0.82 + rand() * 0.12);
+    else if (warmth < 0.12) color.setHSL(0.57, 0.22, 0.78 + rand() * 0.14);
+    else color.setHSL(0.11, 0.03, 0.73 + rand() * 0.2);
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+    sizes[i] = 0.6 + Math.pow(rand(), 3) * 2.3;
+    phases[i] = rand() * TAU;
+    flickers[i] = rand() < 0.36 ? 1 : 0;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+  geometry.setAttribute('aFlicker', new THREE.BufferAttribute(flickers, 1));
+
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uTwinkle: { value: 1 },
+      uPixelRatio: { value: renderer.getPixelRatio() }
+    },
+    vertexShader: `
+      attribute vec3 aColor;
+      attribute float aSize;
+      attribute float aPhase;
+      attribute float aFlicker;
+      uniform float uTime;
+      uniform float uTwinkle;
+      uniform float uPixelRatio;
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        vColor = aColor;
+        float flicker = 1.0 - uTwinkle * aFlicker * (0.16 + 0.11 * sin(uTime * 0.62 + aPhase));
+        vAlpha = flicker;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * uPixelRatio * (1.0 + 0.06 * sin(uTime * 0.4 + aPhase));
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec2 p = gl_PointCoord - 0.5;
+        float d = length(p);
+        if (d > 0.5) discard;
+        float core = smoothstep(0.5, 0.0, d);
+        float halo = smoothstep(0.5, 0.17, d) * 0.18;
+        gl_FragColor = vec4(vColor * (1.0 + halo), core * vAlpha * 0.9);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  scene.add(points);
+  return { points, material };
+}
+const starField = createStarField();
+
+/* ============================================================
+   9. 空间站轨道位置与初始机位
+   ============================================================ */
+const stationFollowDelta = new THREE.Vector3();
+const lastStationPosition = new THREE.Vector3();
+const orbitPosition = new THREE.Vector3();
+const stationOutward = new THREE.Vector3();
+
+function computeStationPosition(angle, target) {
+  const x = Math.sin(angle) * ORBIT_RADIUS;
+  const baseZ = Math.cos(angle) * ORBIT_RADIUS;
+  const y = -baseZ * Math.sin(ORBIT_INCLINATION);
+  const z = baseZ * Math.cos(ORBIT_INCLINATION);
+  target.set(x, y, z);
+}
+
+computeStationPosition(state.orbitAngle, station.position);
+lastStationPosition.copy(station.position);
+sunTarget.position.copy(station.position);
+sunLight.position.copy(station.position).addScaledVector(SUN_DIRECTION, 650);
+stationOutward.copy(station.position).normalize();
+earthBounceTarget.position.copy(station.position);
+earthBounce.position.copy(station.position).addScaledVector(stationOutward, -500);
+
+const VIEW_PRESETS = {
+  window: {
+    position: new THREE.Vector3(-18.5, 8.2, 36.5),
+    target: new THREE.Vector3(0, 0.4, 19.4)
+  },
+  overview: {
+    position: new THREE.Vector3(-64, 41, 98),
+    target: new THREE.Vector3(0, 0, 6)
+  }
+};
+
+/* 航天员坐姿眼位：位于座舱内，正对飞行控制台主屏 */
+const CABIN_VIEW = {
+  position: new THREE.Vector3(-0.05, -1.9, 19.15),
+  target: new THREE.Vector3(3.47, -1.48, 19.15)
+};
+
+function getCabinFraming() {
+  const portrait = window.innerHeight / window.innerWidth > 1.08;
+  if (portrait) {
+    return {
+      position: new THREE.Vector3(-1.72, -1.9, 19.15),
+      target: new THREE.Vector3(3.47, -1.48, 19.15),
+      fov: 74
+    };
+  }
+  return {
+    position: CABIN_VIEW.position.clone(),
+    target: CABIN_VIEW.target.clone(),
+    fov: 48
+  };
+}
+
+const STATION_CAMERA_MIN = 7;
+const STATION_CAMERA_MAX = 950;
+const EARTH_CAMERA_MIN = EARTH_RADIUS * 1.055;
+const EARTH_CAMERA_MAX = 6200;
+const CABIN_CAMERA_MIN = 1.15;
+const CABIN_CAMERA_MAX = 7.0;
+let cameraMode = 'station';
+let activeViewFov = 48;
+let moonActive = false;
+
+function setCameraMode(mode) {
+  cameraMode = mode;
+  if (mode === 'earth') {
+    controls.minDistance = EARTH_CAMERA_MIN;
+    controls.maxDistance = EARTH_CAMERA_MAX;
+  } else if (mode === 'moon') {
+    controls.minDistance = 500;
+    controls.maxDistance = 120000;
+  } else if (mode === 'cabin') {
+    controls.minDistance = CABIN_CAMERA_MIN;
+    controls.maxDistance = CABIN_CAMERA_MAX;
+  } else {
+    controls.minDistance = STATION_CAMERA_MIN;
+    controls.maxDistance = STATION_CAMERA_MAX;
+  }
+}
+
+/* 月亮机位：从地球夜侧遥望月球，保持真实视直径，用长焦视场展示月面 */
+function getMoonView() {
+  return {
+    position: MOON_DIRECTION.clone().multiplyScalar(2500),
+    target: MOON_DIRECTION.clone().multiplyScalar(MOON_VISUAL_DISTANCE)
+  };
+}
+
+/* 地球主体机位：固定在地球外侧，目标锁定地心，空间站保留为远处小尺度剪影 */
+function getEarthFocusView() {
+  const side = new THREE.Vector3().crossVectors(SUN_DIRECTION, new THREE.Vector3(0, 1, 0)).normalize();
+  const direction = SUN_DIRECTION.clone()
+    .multiplyScalar(0.55)
+    .addScaledVector(side, 0.8)
+    .add(new THREE.Vector3(0, 0.17, 0))
+    .normalize();
+  return {
+    position: direction.multiplyScalar(3200),
+    target: new THREE.Vector3(0, 0, 0)
+  };
+}
+
+function setCameraRelativeToStation(view, immediate = true) {
+  camera.position.copy(station.position).add(view.position);
+  controls.target.copy(station.position).add(view.target);
+  if (immediate) {
+    camera.lookAt(controls.target);
+    controls.update();
+  }
+}
+setCameraRelativeToStation(VIEW_PRESETS.overview, true);
+setCameraMode('station');
+
+lastStationPosition.copy(station.position);
+
+/* =====================================================================
+   10. 3D 主屏：动态 Canvas 仪表 UI / 对话信息流
+   ===================================================================== */
+const screenFontMono = '"SFMono-Regular", "Cascadia Mono", "Roboto Mono", monospace';
+const screenFontSans = '"PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif';
+const screenInk = '#d8e5df';
+const screenDim = '#879c95';
+const screenCyan = '#9fd6c9';
+const screenAmber = '#e0b277';
+const screenRed = '#f07c62';
+const screenGreen = '#8ddaa7';
+const screenLine = 'rgba(159,214,201,.2)';
+
+const screenScanCanvas = canvasOf(2, 4);
+{
+  const scanCtx = screenScanCanvas.getContext('2d');
+  scanCtx.clearRect(0, 0, 2, 4);
+  scanCtx.fillStyle = 'rgba(0,0,0,.16)';
+  scanCtx.fillRect(0, 0, 2, 1);
+}
+const screenScanPattern = consoleScreenContext.createPattern(screenScanCanvas, 'repeat');
+
+function wrapScreenText(text, maxWidth) {
+  const ctx = consoleScreenContext;
+  const chars = Array.from(text);
+  const lines = [];
+  let line = '';
+  for (const ch of chars) {
+    if (ch === '\n') {
+      lines.push(line);
+      line = '';
+      continue;
+    }
+    const test = line + ch;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = ch;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [''];
+}
+
+function drawConsoleScreen(nowSeconds = performance.now() / 1000) {
+  const ctx = consoleScreenContext;
+  const W = CONSOLE_SCREEN_WIDTH;
+  const H = CONSOLE_SCREEN_HEIGHT;
+  const margin = Math.round(W * 0.036);
+  const topBar = Math.round(H * 0.112);
+  const paramsBottom = Math.round(H * 0.222);
+  const inputTop = H - Math.round(H * 0.29);
+  const inputFieldTop = H - Math.round(H * 0.225);
+  const inputFieldHeight = Math.round(H * 0.075);
+  const feedTop = paramsBottom + Math.round(H * 0.048);
+  const feedBottom = inputTop - Math.round(H * 0.03);
+  const now = new Date();
+  const utc = utcNowString(false);
+  const pad = (v) => String(v).padStart(2, '0');
+  const dateLabel = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())} · UTC`;
+  const flicker = 0.004 + 0.0035 * Math.sin(nowSeconds * 1.15) + 0.002 * Math.sin(nowSeconds * 5.3);
+
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#050c0c');
+  bg.addColorStop(0.45, '#030808');
+  bg.addColorStop(1, '#020505');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  /* 顶部状态条 */
+  ctx.fillStyle = 'rgba(13,25,24,.7)';
+  ctx.fillRect(0, 0, W, topBar);
+  ctx.strokeStyle = screenLine;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(margin, topBar - 1);
+  ctx.lineTo(W - margin, topBar - 1);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(159,214,201,.7)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(margin + 22, topBar * 0.5, 21, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(margin + 22, topBar * 0.5, 8, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(margin + 1, topBar * 0.5);
+  ctx.lineTo(margin + 43, topBar * 0.5);
+  ctx.moveTo(margin + 22, topBar * 0.5 - 21);
+  ctx.lineTo(margin + 22, topBar * 0.5 + 21);
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.font = `600 ${Math.round(W * 0.019)}px ${screenFontMono}`;
+  ctx.fillStyle = '#e3eee9';
+  ctx.fillText('LEO-07', margin + 58, topBar * 0.42);
+  ctx.font = `${Math.round(W * 0.0095)}px ${screenFontMono}`;
+  ctx.fillStyle = screenDim;
+  ctx.fillText('ORBITAL PLATFORM / C2 · COMMAND DECK', margin + 58, topBar * 0.72);
+
+  ctx.font = `${Math.round(W * 0.0115)}px ${screenFontMono}`;
+  ctx.fillStyle = screenCyan;
+  ctx.fillText('CABIN LINK / 舱内通信', Math.round(W * 0.38), topBar * 0.5);
+
+  ctx.textAlign = 'right';
+  ctx.font = `500 ${Math.round(W * 0.02)}px ${screenFontMono}`;
+  ctx.fillStyle = screenAmber;
+  ctx.fillText(utc, W - margin, topBar * 0.40);
+  ctx.font = `${Math.round(W * 0.009)}px ${screenFontMono}`;
+  ctx.fillStyle = screenDim;
+  ctx.fillText(dateLabel, W - margin, topBar * 0.68);
+
+  /* 参数行 */
+  ctx.fillStyle = 'rgba(8,17,16,.58)';
+  ctx.fillRect(0, topBar, W, paramsBottom - topBar);
+  const paramItems = [
+    ['O2', '20.9', '%'],
+    ['CABIN', '101.3', 'kPa'],
+    ['PWR', '12.8', 'kW'],
+    ['H2O', '96.4', '%'],
+    ['ATT', '+0.42 / -1.18', 'deg'],
+    ['LINK', '98', '%']
+  ];
+  const cellWidth = (W - margin * 2) / paramItems.length;
+  for (let i = 0; i < paramItems.length; i++) {
+    const x = margin + i * cellWidth;
+    if (i > 0) {
+      ctx.strokeStyle = 'rgba(159,214,201,.14)';
+      ctx.beginPath();
+      ctx.moveTo(x, topBar + 16);
+      ctx.lineTo(x, paramsBottom - 18);
+      ctx.stroke();
+    }
+    const item = paramItems[i];
+    ctx.textAlign = 'left';
+    ctx.font = `${Math.round(W * 0.0082)}px ${screenFontMono}`;
+    ctx.fillStyle = screenDim;
+    ctx.fillText(item[0], x + 14, topBar + 25);
+    ctx.font = `500 ${i === 4 ? Math.round(W * 0.0125) : Math.round(W * 0.0205)}px ${screenFontMono}`;
+    ctx.fillStyle = i === 4 ? screenCyan : screenInk;
+    ctx.fillText(item[1], x + 14, topBar + 58);
+    ctx.font = `${Math.round(W * 0.008)}px ${screenFontMono}`;
+    ctx.fillStyle = screenDim;
+    const valueWidth = ctx.measureText(item[1]).width;
+    ctx.fillText(item[2], x + 14 + Math.max(valueWidth, W * 0.03), topBar + 62);
+    ctx.fillStyle = i === 5 ? screenGreen : 'rgba(159,214,201,.34)';
+    ctx.fillRect(x + 14, paramsBottom - 29, Math.max(20, cellWidth - 58) * (i === 5 ? 0.98 : 0.72), 2);
+  }
+
+  /* 信息流标题 */
+  ctx.textAlign = 'left';
+  ctx.font = `${Math.round(W * 0.0085)}px ${screenFontMono}`;
+  ctx.fillStyle = screenCyan;
+  ctx.fillText('CABIN LINK / 会话记录', margin, paramsBottom + 22);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = screenDim;
+  ctx.fillText('ENCRYPTED · LEO-07', W - margin, paramsBottom + 22);
+  ctx.strokeStyle = screenLine;
+  ctx.beginPath();
+  ctx.moveTo(margin, paramsBottom + 33);
+  ctx.lineTo(W - margin, paramsBottom + 33);
+  ctx.stroke();
+
+  /* 对话信息流：从底部向上布局最近消息 */
+  const bodyFont = `${Math.round(W * 0.0195)}px ${screenFontSans}`;
+  const labelFont = `${Math.round(W * 0.0105)}px ${screenFontMono}`;
+  const lineHeight = Math.round(H * 0.044);
+  const maxTextWidth = W - margin * 2 - Math.round(W * 0.04);
+  let cursorY = feedBottom - (consoleChat.aiTyping ? Math.round(H * 0.045) : 0);
+  for (let i = consoleChat.messages.length - 1; i >= 0; i--) {
+    const message = consoleChat.messages[i];
+    ctx.font = bodyFont;
+    const lines = wrapScreenText(message.text, maxTextWidth);
+    const blockHeight = Math.round(H * 0.032) + lines.length * lineHeight + Math.round(H * 0.022);
+    if (cursorY - blockHeight < feedTop) break;
+    const blockTop = cursorY - blockHeight;
+    const accent = message.role === 'user' ? screenAmber : screenCyan;
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.8;
+    ctx.fillRect(margin - 12, blockTop + 5, 2, blockHeight - 10);
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = 'left';
+    ctx.font = labelFont;
+    ctx.fillStyle = accent;
+    ctx.fillText(message.role === 'user' ? '乘员 / CREW' : '轨道 AI / ORBITAL AI', margin, blockTop + 13);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = screenDim;
+    ctx.fillText(message.time, W - margin, blockTop + 13);
+    ctx.textAlign = 'left';
+    ctx.font = bodyFont;
+    ctx.fillStyle = message.role === 'user' ? '#dfc7a4' : '#c7d6d0';
+    for (let l = 0; l < lines.length; l++) {
+      ctx.fillText(lines[l], margin, blockTop + Math.round(H * 0.036) + l * lineHeight + lineHeight * 0.44);
+    }
+    cursorY = blockTop - Math.round(H * 0.012);
+  }
+
+  /* AI 正在输入 */
+  if (consoleChat.aiTyping) {
+    const dots = '.'.repeat(1 + Math.floor(nowSeconds * 1.8) % 3);
+    ctx.font = `${Math.round(W * 0.0105)}px ${screenFontMono}`;
+    ctx.fillStyle = screenCyan;
+    ctx.textAlign = 'left';
+    ctx.fillText(`AI 正在输入${dots}`, margin, feedBottom - Math.round(H * 0.018));
+    const pulseWidth = Math.round(W * 0.10 * (0.45 + 0.35 * Math.sin(nowSeconds * 4.2)));
+    ctx.fillStyle = 'rgba(159,214,201,.35)';
+    ctx.fillRect(margin + Math.round(W * 0.11), feedBottom - Math.round(H * 0.027), pulseWidth, 2);
+  }
+
+  /* 输入行 */
+  ctx.strokeStyle = 'rgba(159,214,201,.24)';
+  ctx.beginPath();
+  ctx.moveTo(margin, inputTop);
+  ctx.lineTo(W - margin, inputTop);
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.font = `${Math.round(W * 0.0085)}px ${screenFontMono}`;
+  ctx.fillStyle = screenDim;
+  ctx.fillText('COMMAND INPUT / 指令输入', margin, inputTop + 22);
+
+  const fieldX = margin;
+  const fieldY = inputFieldTop;
+  const fieldW = W - margin * 2;
+  const fieldH = inputFieldHeight;
+  ctx.fillStyle = 'rgba(159,214,201,.035)';
+  ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
+  ctx.strokeStyle = consoleChat.inputFocused ? 'rgba(230,180,110,.58)' : 'rgba(159,214,201,.32)';
+  ctx.strokeRect(fieldX + 0.5, fieldY + 0.5, fieldW - 1, fieldH - 1);
+  ctx.fillStyle = screenAmber;
+  ctx.font = `${Math.round(W * 0.019)}px ${screenFontMono}`;
+  ctx.fillText('›', fieldX + 16, fieldY + fieldH * 0.52);
+
+  const draftFont = `${Math.round(W * 0.017)}px ${screenFontSans}`;
+  ctx.font = draftFont;
+  const textX = fieldX + 46;
+  const textBaseline = fieldY + fieldH * 0.54;
+  let draft = consoleChat.draft;
+  let prefix = '';
+  const maxDraftWidth = fieldW - 190;
+  while (draft.length && ctx.measureText(draft).width > maxDraftWidth) {
+    draft = draft.slice(1);
+    prefix = '…';
+  }
+  if (draft.length) {
+    ctx.fillStyle = '#e3ece7';
+    ctx.fillText(prefix + draft, textX, textBaseline);
+  } else {
+    ctx.fillStyle = 'rgba(126,148,141,.58)';
+    ctx.fillText(consoleChat.inputFocused ? '输入指令或消息…' : '点击屏幕输入指令…', textX, textBaseline);
+  }
+  const cursorTextWidth = ctx.measureText(draft.length ? prefix + draft : '').width;
+  if (Math.floor(nowSeconds * 2.4) % 2 === 0) {
+    ctx.fillStyle = screenCyan;
+    ctx.fillRect(textX + cursorTextWidth + 3, fieldY + fieldH * 0.28, 3, fieldH * 0.44);
+  }
+  ctx.textAlign = 'right';
+  ctx.font = `${Math.round(W * 0.0085)}px ${screenFontMono}`;
+  ctx.fillStyle = consoleChat.aiTyping ? screenDim : screenGreen;
+  ctx.fillText(consoleChat.aiTyping ? 'TX / WAIT' : 'ENTER / SEND', fieldX + fieldW - 16, fieldY + fieldH * 0.52);
+
+  /* 复古扫描线、移动扫描与低频闪 */
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = screenScanPattern;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
+  const scanY = (nowSeconds * 0.032 * H) % H;
+  const band = ctx.createLinearGradient(0, scanY - 34, 0, scanY + 34);
+  band.addColorStop(0, 'rgba(159,214,201,0)');
+  band.addColorStop(0.5, 'rgba(159,214,201,.055)');
+  band.addColorStop(1, 'rgba(159,214,201,0)');
+  ctx.fillStyle = band;
+  ctx.fillRect(0, scanY - 34, W, 68);
+  ctx.fillStyle = 'rgba(202,240,229,.09)';
+  ctx.fillRect(0, scanY, W, 1);
+  ctx.fillStyle = `rgba(0,0,0,${Math.max(0.002, flicker).toFixed(4)})`;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  consoleScreenTexture.needsUpdate = true;
+}
+
+drawConsoleScreen();
+
+/* ============================================================
+   11. UI 绑定
+   ============================================================ */
+dom('toggleCity').addEventListener('change', (event) => {
+  earthDayMaterial.emissiveIntensity = event.target.checked ? EARTH_NIGHT_STRENGTH : 0;
+});
+dom('toggleClouds').addEventListener('change', (event) => {
+  earthClouds.visible = event.target.checked;
+});
+dom('toggleTwinkle').addEventListener('change', (event) => {
+  state.twinkle = event.target.checked;
+  starField.material.uniforms.uTwinkle.value = state.twinkle ? 1 : 0;
+});
+dom('toggleDebris').addEventListener('change', (event) => {
+  state.debris = event.target.checked;
+  debrisGroup.visible = state.debris;
+});
+dom('toggleFlare').addEventListener('change', (event) => {
+  lensflare.visible = event.target.checked;
+  flareOverlayEnabled = event.target.checked;
+});
+
+const earthSpeedInput = dom('earthSpeed');
+const cloudSpeedInput = dom('cloudSpeed');
+const orbitSpeedInput = dom('orbitSpeed');
+const ringSpeedInput = dom('ringSpeed');
+
+function syncSpeeds() {
+  state.earthSpin = parseFloat(earthSpeedInput.value) * 0.015;
+  state.cloudDrift = parseFloat(cloudSpeedInput.value) * 0.009;
+  state.orbitSpeed = parseFloat(orbitSpeedInput.value) * 0.007;
+  state.ringSpin = parseFloat(ringSpeedInput.value) * 0.2;
+  dom('earthValue').textContent = `${parseFloat(earthSpeedInput.value).toFixed(2)}×`;
+  dom('cloudValue').textContent = `${parseFloat(cloudSpeedInput.value).toFixed(2)}×`;
+  dom('orbitValue').textContent = `${parseFloat(orbitSpeedInput.value).toFixed(2)}×`;
+  dom('ringValue').textContent = `${parseFloat(ringSpeedInput.value).toFixed(2)}×`;
+}
+earthSpeedInput.addEventListener('input', syncSpeeds);
+cloudSpeedInput.addEventListener('input', syncSpeeds);
+orbitSpeedInput.addEventListener('input', syncSpeeds);
+ringSpeedInput.addEventListener('input', syncSpeeds);
+syncSpeeds();
+
+/* 预设机位平滑过渡；地球主体模式使用绝对地心坐标，其余模式继续锁定空间站 */
+let cameraTransition = null;
+function flyToView(name) {
+  if (!name) return;
+  exitDialogueMode();
+  moonActive = name === 'moon';
+  document.body.classList.toggle('moon-active', moonActive);
+  let toPosition;
+  let toTarget;
+  let toFov = 48;
+  let nextMode;
+  if (name === 'moon') {
+    const moonView = getMoonView();
+    toPosition = moonView.position;
+    toTarget = moonView.target;
+    toFov = 1.6;
+    nextMode = 'moon';
+  } else if (name === 'earthFocus') {
+    const focus = getEarthFocusView();
+    toPosition = focus.position;
+    toTarget = focus.target;
+    nextMode = 'earth';
+  } else {
+    const preset = VIEW_PRESETS[name];
+    if (!preset) return;
+    toPosition = station.position.clone().add(preset.position);
+    toTarget = station.position.clone().add(preset.target);
+    nextMode = 'station';
+  }
+  controls.enabled = false;
+  cameraTransition = {
+    startedAt: performance.now(),
+    duration: 1600,
+    fromPosition: camera.position.clone(),
+    fromTarget: controls.target.clone(),
+    toPosition,
+    toTarget,
+    fromFov: camera.fov,
+    toFov,
+    nextMode
+  };
+  activeViewFov = toFov;
+}
+document.querySelectorAll('.preset').forEach((button) => {
+  button.addEventListener('click', () => flyToView(button.dataset.view));
+});
+
+/* =====================================================================
+   舱内对话：UI、镜头过渡与 AI 接口预留
+   ===================================================================== */
+const screenInput = dom('screenInput');
+const cabinExit = dom('cabinExit');
+const openDialogButton = dom('openDialog');
+let dialogueActive = false;
+
+/* DeepSeek 通过本机代理调用（deepseek-proxy.py）。
+   API Key 只保存在 orbital-station/.env，不进入前端代码。
+   代理地址固定在本机 8787 端口；修改模型或密钥不需要改这里。 */
+const AI_API = {
+  endpoint: 'http://127.0.0.1:8787/api/chat',
+  model: 'deepseek-chat',
+  useProxy: true,
+  systemPrompt: '你是近地轨道空间站 LEO-07 的舱载 AI 助手。当前舱内环境稳定，空间站运行于约 420 公里近地轨道。请用简洁、冷静、专业的航天任务口吻回答乘员。'
+};
+
+function focusScreenInput() {
+  if (!dialogueActive) return;
+  consoleChat.inputFocused = true;
+  drawConsoleScreen(performance.now() / 1000);
+  consoleScreenTimer = 0;
+  try {
+    screenInput.focus({ preventScroll: true });
+  } catch (error) {
+    screenInput.focus();
+  }
+}
+
+function enterDialogueMode() {
+  dialogueActive = true;
+  document.body.classList.add('dialogue-active');
+  openDialogButton.classList.add('is-active');
+  if (cameraMode === 'cabin' && !cameraTransition) {
+    focusScreenInput();
+    return;
+  }
+  if (cameraTransition && cameraTransition.nextMode === 'cabin') {
+    return;
+  }
+  screenInput.blur();
+  controls.enabled = false;
+  const framing = getCabinFraming();
+  cameraTransition = {
+    startedAt: performance.now(),
+    duration: 2600,
+    type: 'cabin',
+    fromRel: camera.position.clone().sub(station.position),
+    fromTargetRel: controls.target.clone().sub(station.position),
+    midRel: new THREE.Vector3(-9.2, -1.8, 20.8),
+    toRel: framing.position,
+    toTargetRel: framing.target,
+    fromFov: camera.fov,
+    toFov: framing.fov,
+    nextMode: 'cabin'
+  };
+}
+
+function exitDialogueMode() {
+  dialogueActive = false;
+  document.body.classList.remove('dialogue-active');
+  if (openDialogButton) openDialogButton.classList.remove('is-active');
+  consoleChat.inputFocused = false;
+  screenInput.blur();
+}
+
+function localAIReply(history) {
+  const lastUser = [...history].reverse().find((m) => m.role === 'user');
+  const text = lastUser ? lastUser.text : '';
+  if (/(状态|系统|自检|status)/i.test(text)) {
+    return '各系统状态正常：环控回路稳定，舱压 101.3 kPa，O₂ 20.9%，电源母线负载 12.8 kW。未检测到异常遥测。';
+  }
+  if (/(氧气|生命|环境|O2|CO2|二氧化碳)/i.test(text)) {
+    return '舱内 O₂ 浓度 20.9%，CO₂ 分压处于绿色区间，温控回路温度 21.4°C。生命保障系统运行在标称工况。';
+  }
+  if (/(轨道|姿态|orbit|attitude|姿控)/i.test(text)) {
+    return '轨道高度约 420 公里，轨道倾角 22.0°。三轴姿态稳定，角速度误差低于 0.02°/s，RCS 处于待命状态。';
+  }
+  if (/(电力|电源|功率|能源|power)/i.test(text)) {
+    return '主母线输出 12.8 kW，太阳能帆板发电正常，蓄电池组荷电 96.4%。当前负载在安全裕度内。';
+  }
+  if (/(通信|链路|link|信号)/i.test(text)) {
+    return 'Ka 波段中继链路已锁定，信号质量 98%。地面站下一次过境窗口将在 00:14:32 后开始。';
+  }
+  if (/(你好|hello|hi|在吗)/i.test(text)) {
+    return '我在。LEO-07 舱载 AI 随时待命。你可以直接下达检查、轨道或系统指令。';
+  }
+  return '收到。指令已记录并在舱载日志中标记，当前所有关键子系统保持稳定。需要我展开某项遥测数据吗？';
+}
+
+async function requestAIReply(history) {
+  /* DeepSeek/OpenAI 兼容请求统一发给本地代理；代理负责附加密钥、处理 CORS。 */
+  const configured = AI_API.useProxy || (AI_API.apiKey && !/YOUR_API_KEY|YOUR_KEY|REPLACE/i.test(AI_API.apiKey));
+  if (configured) {
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (!AI_API.useProxy && AI_API.apiKey) {
+        headers.Authorization = `Bearer ${AI_API.apiKey}`;
+      }
+      const response = await fetch(AI_API.endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: AI_API.model,
+          temperature: 0.55,
+          messages: [
+            { role: 'system', content: AI_API.systemPrompt },
+            ...history.map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text }))
+          ]
+        })
+      });
+      if (!response.ok) {
+        let detail = '';
+        try {
+          const errorPayload = await response.json();
+          detail = errorPayload?.error?.message || '';
+        } catch (error) {
+          /* keep the status code as the useful message */
+        }
+        throw new Error(`DeepSeek proxy ${response.status}${detail ? ': ' + detail : ''}`);
+      }
+      const data = await response.json();
+      const content = data?.choices?.[0]?.message?.content;
+      if (content && content.trim()) return content.trim();
+      throw new Error('DeepSeek returned an empty reply.');
+    } catch (error) {
+      console.warn('[DeepSeek] request failed.', error);
+      throw error;
+    }
+  }
+  await new Promise((resolve) => window.setTimeout(resolve, 900 + Math.random() * 600));
+  return localAIReply(history);
+}
+
+async function sendConsoleMessage(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text || consoleChat.pending) return;
+  consoleChat.pending = true;
+  consoleChat.aiTyping = true;
+  consoleChat.messages.push({ role: 'user', text, time: utcNowString() });
+  if (consoleChat.messages.length > 30) consoleChat.messages.shift();
+  consoleChat.draft = '';
+  screenInput.value = '';
+  drawConsoleScreen(performance.now() / 1000);
+  consoleScreenTimer = 0;
+  await new Promise((resolve) => window.setTimeout(resolve, 420));
+  let reply;
+  try {
+    reply = await requestAIReply(consoleChat.messages);
+  } catch (error) {
+    reply = 'DeepSeek 接口暂时不可用。请检查本地代理是否运行，以及 .env 中的 API Key 是否已填写。';
+  }
+  consoleChat.messages.push({ role: 'ai', text: reply, time: utcNowString() });
+  if (consoleChat.messages.length > 30) consoleChat.messages.shift();
+  consoleChat.aiTyping = false;
+  consoleChat.pending = false;
+  drawConsoleScreen(performance.now() / 1000);
+  consoleScreenTimer = 0;
+}
+
+openDialogButton.addEventListener('click', enterDialogueMode);
+cabinExit.addEventListener('click', () => flyToView('overview'));
+dom('moonExit').addEventListener('click', () => flyToView('overview'));
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (dialogueActive || moonActive) flyToView('overview');
+});
+screenInput.addEventListener('input', () => {
+  consoleChat.draft = screenInput.value;
+  drawConsoleScreen(performance.now() / 1000);
+  consoleScreenTimer = 0;
+});
+screenInput.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  sendConsoleMessage(screenInput.value);
+});
+screenInput.addEventListener('focus', () => {
+  consoleChat.inputFocused = true;
+  drawConsoleScreen(performance.now() / 1000);
+  consoleScreenTimer = 0;
+});
+screenInput.addEventListener('blur', () => {
+  consoleChat.inputFocused = false;
+  drawConsoleScreen(performance.now() / 1000);
+  consoleScreenTimer = 0;
+});
+
+/* 舱内点击 3D 主屏 → 聚焦隐藏输入层，键盘文字直接画在屏幕上。 */
+const screenRaycaster = new THREE.Raycaster();
+const screenPointer = new THREE.Vector2();
+let screenPointerDown = null;
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || cameraMode !== 'cabin') return;
+  screenPointerDown = { x: event.clientX, y: event.clientY, time: performance.now() };
+});
+renderer.domElement.addEventListener('pointerup', (event) => {
+  if (event.button !== 0 || !screenPointerDown || cameraMode !== 'cabin') return;
+  const moved = Math.hypot(event.clientX - screenPointerDown.x, event.clientY - screenPointerDown.y);
+  const elapsed = performance.now() - screenPointerDown.time;
+  screenPointerDown = null;
+  if (moved > 7 || elapsed > 700) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  screenPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  screenPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  screenRaycaster.setFromCamera(screenPointer, camera);
+  const hits = screenRaycaster.intersectObject(consoleScreenMesh, false);
+  if (hits.length) focusScreenInput();
+});
+
+/* ============================================================
+   12. 动画与窗口自适应
+   ============================================================ */
+const clock = new THREE.Clock();
+let elapsed = 0;
+let firstFrameRendered = false;
+
+function updateDebris(dt) {
+  if (!state.debris) return;
+  const limit = 82;
+  for (const item of debrisItems) {
+    item.mesh.position.addScaledVector(item.velocity, dt);
+    item.mesh.rotation.x += item.spin.x * dt;
+    item.mesh.rotation.y += item.spin.y * dt;
+    item.mesh.rotation.z += item.spin.z * dt;
+    if (Math.abs(item.mesh.position.x) > limit) item.velocity.x *= -1;
+    if (Math.abs(item.mesh.position.y) > 48) item.velocity.y *= -1;
+    if (Math.abs(item.mesh.position.z) > limit) item.velocity.z *= -1;
+  }
+}
+
+const cabinTransitionPosition = new THREE.Vector3();
+const cabinTransitionTarget = new THREE.Vector3();
+let consoleScreenTimer = 0;
+
+function updateCameraAndStation(dt) {
+  state.orbitAngle += state.orbitSpeed * dt;
+  computeStationPosition(state.orbitAngle, orbitPosition);
+  station.position.copy(orbitPosition);
+  sunTarget.position.copy(station.position);
+  sunLight.position.copy(station.position).addScaledVector(SUN_DIRECTION, 650);
+  stationOutward.copy(station.position).normalize();
+  earthBounceTarget.position.copy(station.position);
+  earthBounce.position.copy(station.position).addScaledVector(stationOutward, -500);
+
+  if (cameraTransition) {
+    const rawT = Math.min(1, (performance.now() - cameraTransition.startedAt) / cameraTransition.duration);
+    const eased = rawT < 0.5
+      ? 4 * rawT * rawT * rawT
+      : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+    if (cameraTransition.fromFov !== undefined) {
+      camera.fov = THREE.MathUtils.lerp(cameraTransition.fromFov, cameraTransition.toFov, eased);
+      camera.updateProjectionMatrix();
+    }
+    if (cameraTransition.type === 'cabin') {
+      const u = 1 - eased;
+      cabinTransitionPosition.set(
+        u * u * cameraTransition.fromRel.x + 2 * u * eased * cameraTransition.midRel.x + eased * eased * cameraTransition.toRel.x,
+        u * u * cameraTransition.fromRel.y + 2 * u * eased * cameraTransition.midRel.y + eased * eased * cameraTransition.toRel.y,
+        u * u * cameraTransition.fromRel.z + 2 * u * eased * cameraTransition.midRel.z + eased * eased * cameraTransition.toRel.z
+      );
+      camera.position.copy(station.position).add(cabinTransitionPosition);
+      cabinTransitionTarget.lerpVectors(cameraTransition.fromTargetRel, cameraTransition.toTargetRel, eased);
+      controls.target.copy(station.position).add(cabinTransitionTarget);
+    } else {
+      camera.position.lerpVectors(cameraTransition.fromPosition, cameraTransition.toPosition, eased);
+      controls.target.lerpVectors(cameraTransition.fromTarget, cameraTransition.toTarget, eased);
+    }
+    camera.lookAt(controls.target);
+    if (rawT >= 1) {
+      const finishedMode = cameraTransition.nextMode;
+      if (cameraTransition.toFov !== undefined) {
+        camera.fov = cameraTransition.toFov;
+        camera.updateProjectionMatrix();
+      }
+      setCameraMode(finishedMode);
+      cameraTransition = null;
+      lastStationPosition.copy(station.position);
+      controls.enabled = true;
+      controls.update();
+      if (finishedMode === 'cabin' && !IS_MOBILE) focusScreenInput();
+    }
+  } else if (cameraMode === 'earth' || cameraMode === 'moon') {
+    controls.update();
+  } else {
+    stationFollowDelta.subVectors(station.position, lastStationPosition);
+    camera.position.add(stationFollowDelta);
+    controls.target.add(stationFollowDelta);
+    controls.update();
+  }
+  lastStationPosition.copy(station.position);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+
+  updateCameraAndStation(dt);
+  updateDebris(dt);
+
+  earthSpinGroup.rotation.y += state.earthSpin * dt;
+  cloudSpinGroup.rotation.y += state.cloudDrift * dt;
+  ringRotor.rotation.z += state.ringSpin * dt;
+  radarHead.rotation.y += dt * 0.24;
+  starField.material.uniforms.uTime.value = elapsed;
+  consoleScreenTimer += dt;
+  const consoleInterval = dialogueActive ? 0.075 : 0.4;
+  if (consoleScreenTimer >= consoleInterval) {
+    consoleScreenTimer = 0;
+    drawConsoleScreen(performance.now() / 1000);
+  }
+  updateFlareOverlay(dt);
+  flareOverlayCamera.left = -window.innerWidth / window.innerHeight;
+  flareOverlayCamera.right = window.innerWidth / window.innerHeight;
+  flareOverlayCamera.updateProjectionMatrix();
+
+  composer.render();
+
+  if (lensflare.visible) {
+    flareAnchor.position.copy(sunVisual.position);
+    const previousAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    /* 深度缓冲来自后期全屏 pass，必须先清深度，Lensflare 的遮挡检测才能写入粉色标记。 */
+    renderer.clearDepth();
+    renderer.render(flareScene, camera);
+    renderer.autoClear = previousAutoClear;
+  }
+
+  if (flareOverlayGroup.visible) {
+    const previousAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(flareOverlayScene, flareOverlayCamera);
+    renderer.autoClear = previousAutoClear;
+  }
+
+  if (!firstFrameRendered) {
+    firstFrameRendered = true;
+    window.setTimeout(() => dom('loading').classList.add('is-hidden'), 360);
+  }
+}
+animate();
+
+function onResize() {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(width, height);
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(width, height);
+  camera.aspect = width / height;
+  if (cameraMode === 'cabin' && !cameraTransition) {
+    const framing = getCabinFraming();
+    camera.position.copy(station.position).add(framing.position);
+    controls.target.copy(station.position).add(framing.target);
+    camera.fov = framing.fov;
+    camera.lookAt(controls.target);
+    controls.update();
+  } else if (!cameraTransition) {
+    camera.fov = activeViewFov;
+  }
+  camera.updateProjectionMatrix();
+  starField.material.uniforms.uPixelRatio.value = pixelRatio;
+  const mobileNow = width <= 760;
+  if (mobileNow !== IS_MOBILE) {
+    bloomPass.strength = mobileNow ? 0.3 : 0.34;
+  }
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', onResize);
+
+</script>
+</body>
+</html>

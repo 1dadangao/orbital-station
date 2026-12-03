@@ -3981,7 +3981,8 @@ function getMoonSurfaceView() {
   moonEasterEgg.site.updateMatrixWorld(true);
   const sitePosition = new THREE.Vector3();
   moonEasterEgg.site.getWorldPosition(sitePosition);
-  const viewPosition = moonEasterEgg.site.localToWorld(new THREE.Vector3(10, 9, 14));
+  /* 从两人正前方观察；距离约为原来的 2 倍，避免斜侧机位。 */
+  const viewPosition = moonEasterEgg.site.localToWorld(new THREE.Vector3(0, 12.6, 36.7));
   const viewTarget = moonEasterEgg.site.localToWorld(new THREE.Vector3(0, 1.4, 0));
   return { position: viewPosition, target: viewTarget };
 }
@@ -4387,6 +4388,14 @@ let cameraTransition = null;
 function flyToView(name) {
   if (!name) return;
   exitDialogueMode();
+  /* 月面近景使用月面法线作为相机上方向，避免月面倾斜造成“斜看”感。 */
+  if (name === 'moonSurface' && moonEasterEgg.site) {
+    const moonSurfaceUp = new THREE.Quaternion();
+    moonEasterEgg.site.getWorldQuaternion(moonSurfaceUp);
+    camera.up.set(0, 1, 0).applyQuaternion(moonSurfaceUp).normalize();
+  } else {
+    camera.up.set(0, 1, 0);
+  }
   moonActive = name === 'moon' || name === 'moonSurface';
   document.body.classList.toggle('moon-active', moonActive);
   let toPosition;

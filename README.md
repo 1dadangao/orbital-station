@@ -88,9 +88,24 @@ Supabase Dashboard → Authentication → URL Configuration：
   - `http://127.0.0.1:8765/index.html`
   - `http://localhost:8765/index.html`
 
-登录使用邮箱魔法链接；第一次登录自动创建账号并赠送 10 次。
+登录使用邮箱验证码；第一次登录自动创建账号并赠送 10 次。
 
-### 3. 重新部署 Worker
+### 3. 邮箱验证码模板
+
+Supabase Dashboard → Authentication → Email Templates → **Magic Link**。
+
+把模板改成包含 `{{ .Token }}`，否则邮件里只有链接，没有 6 位验证码。示例：
+
+```html
+<h2>邮箱验证码</h2>
+<p>你的登录验证码是：</p>
+<p style="font-size:28px;font-weight:700;letter-spacing:6px">{{ .Token }}</p>
+<p>验证码请勿泄露；如果不是你本人操作，请忽略此邮件。</p>
+```
+
+保存模板。前端登录框会先发送验证码，再让你输入 6 位验证码完成登录。
+
+### 4. 重新部署 Worker
 
 把 `worker/worker.js` 更新到 Cloudflare Worker 后 Deploy。Worker 现在会：
 
@@ -101,7 +116,7 @@ Supabase Dashboard → Authentication → URL Configuration：
 
 不需要新增 Cloudflare Secret；`DEEPSEEK_API_KEY` 继续使用原来的。
 
-### 4. 生成兑换码 / 手动加次数
+### 5. 生成兑换码 / 手动加次数
 
 在 Supabase SQL Editor 中生成兑换码：
 
@@ -118,7 +133,7 @@ set credits = credits + 50
 where id = (select id from auth.users where email = 'user@example.com');
 ```
 
-### 5. 前端
+### 6. 前端
 
 `config.js` 已写入 Supabase Project URL 和 publishable key；不要写 secret key。
 

@@ -195,6 +195,13 @@
   .auth-form button{border:1px solid rgba(230,180,110,.45);background:rgba(230,180,110,.1);color:#f0c38b;padding:10px;font-size:12px;letter-spacing:.08em;cursor:pointer}
   .auth-form button:hover{background:rgba(230,180,110,.18)}
   .auth-form button:disabled{opacity:.45;cursor:default}
+  .auth-form[hidden]{display:none}
+  .auth-code-note{margin:0 0 14px !important;color:#9fb3ad !important;font-size:12px !important}
+  .auth-code-note b{color:#e4ece8;font-weight:500}
+  .auth-actions{display:flex;gap:16px;margin-top:10px}
+  .auth-actions button{border:0;background:transparent;color:#83958f;font-size:11px;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:3px}
+  .auth-actions button:hover{color:#f0c38b}
+  #authCode{letter-spacing:.45em;font-family:var(--mono);font-size:18px;text-align:center}
   .auth-status{min-height:18px;margin-top:9px;color:#9fd5c8;font-size:11px;line-height:1.5}
   .auth-status.is-error{color:#e09a86}
   .auth-note{margin:14px 0 0 !important;color:#596b65 !important;font-size:10px !important}
@@ -387,14 +394,25 @@
   <div class="auth-modal" id="authModal" aria-hidden="true">
     <div class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
       <button class="auth-close" id="authClose" type="button" aria-label="关闭登录">×</button>
-      <h2 id="authTitle">登录以使用 AI 对话</h2>
-      <p>输入邮箱，我们会发送一个一次性登录链接。登录后每个账号有 10 次免费额度。</p>
+      <h2 id="authTitle">邮箱验证码登录</h2>
+      <p id="authIntro">输入邮箱，我们会发送一个 6 位验证码。登录后每个账号有 10 次免费额度。</p>
       <form class="auth-form" id="authForm">
         <input id="authEmail" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="邮箱">
-        <button type="submit" id="authSend">发送登录链接</button>
+        <button type="submit" id="authSend">发送验证码</button>
       </form>
+      <div id="authCodeStep" hidden>
+        <p class="auth-code-note">验证码已发送至 <b id="authEmailEcho"></b></p>
+        <form class="auth-form" id="authCodeForm">
+          <input id="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6 位验证码" aria-label="邮箱验证码">
+          <button type="submit" id="authVerify">验证并登录</button>
+        </form>
+        <div class="auth-actions">
+          <button type="button" id="authResend">重新发送</button>
+          <button type="button" id="authChangeEmail">修改邮箱</button>
+        </div>
+      </div>
       <div class="auth-status" id="authStatus"></div>
-      <p class="auth-note">登录链接由 Supabase 发送；如果没有收到，请检查垃圾邮件。</p>
+      <p class="auth-note">验证码由 Supabase 发送；如果没有收到，请检查垃圾邮件。</p>
     </div>
   </div>
 
@@ -3667,7 +3685,16 @@ const authClose = dom('authClose');
 const authForm = dom('authForm');
 const authEmail = dom('authEmail');
 const authSend = dom('authSend');
+const authIntro = dom('authIntro');
+const authCodeStep = dom('authCodeStep');
+const authCodeForm = dom('authCodeForm');
+const authCode = dom('authCode');
+const authEmailEcho = dom('authEmailEcho');
+const authVerify = dom('authVerify');
+const authResend = dom('authResend');
+const authChangeEmail = dom('authChangeEmail');
 const authStatus = dom('authStatus');
+let pendingAuthEmail = '';
 const accountLogin = dom('accountLogin');
 const accountSignedOut = dom('accountSignedOut');
 const accountSignedIn = dom('accountSignedIn');
@@ -3704,8 +3731,10 @@ function updateAuthUI() {
 
 function openAuthModal(message = '') {
   if (!authModal) return;
+  const wasVisible = authModal.classList.contains('is-visible');
   authModal.classList.add('is-visible');
   authModal.setAttribute('aria-hidden', 'false');
+  if (!wasVisible) showEmailStep();
   setAuthStatus(message);
   if (!AUTH_ENABLED) {
     if (authSend) authSend.disabled = true;
@@ -3714,7 +3743,7 @@ function openAuthModal(message = '') {
     authSend.disabled = false;
   }
   window.setTimeout(() => {
-    if (AUTH_ENABLED && authEmail) authEmail.focus();
+    if (AUTH_ENABLED && authEmail && !authForm?.hidden) authEmail.focus();
   }, 120);
 }
 
@@ -3722,6 +3751,38 @@ function closeAuthModal() {
   if (!authModal) return;
   authModal.classList.remove('is-visible');
   authModal.setAttribute('aria-hidden', 'true');
+}
+
+function showEmailStep() {
+  pendingAuthEmail = '';
+  if (authForm) authForm.hidden = false;
+  if (authIntro) authIntro.hidden = false;
+  if (authCodeStep) authCodeStep.hidden = true;
+  if (authCode) authCode.value = '';
+  if (authEmailEcho) authEmailEcho.textContent = '';
+  setAuthStatus('');
+}
+
+function showCodeStep(email) {
+  pendingAuthEmail = email;
+  if (authForm) authForm.hidden = true;
+  if (authIntro) authIntro.hidden = true;
+  if (authCodeStep) authCodeStep.hidden = false;
+  if (authEmailEcho) authEmailEcho.textContent = email;
+  if (authCode) {
+    authCode.value = '';
+    window.setTimeout(() => authCode.focus(), 120);
+  }
+  setAuthStatus('验证码已发送，请查看邮箱（包括垃圾邮件）。');
+}
+
+async function sendAuthCode(email) {
+  if (!authClient) throw new Error('登录服务未配置');
+  const { error } = await authClient.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true }
+  });
+  if (error) throw error;
 }
 
 async function refreshCredits() {
@@ -3787,20 +3848,79 @@ authForm?.addEventListener('submit', async (event) => {
     return;
   }
   if (authSend) authSend.disabled = true;
-  setAuthStatus('正在发送登录链接…');
+  setAuthStatus('正在发送验证码…');
   try {
-    const { error } = await authClient.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.origin + window.location.pathname }
-    });
-    if (error) throw error;
-    if (authEmail) authEmail.value = '';
-    setAuthStatus('登录链接已发送，请检查邮箱（包括垃圾邮件）。');
+    await sendAuthCode(email);
+    showCodeStep(email);
   } catch (error) {
     setAuthStatus(error?.message || '发送失败，请稍后重试。', true);
   } finally {
     if (authSend) authSend.disabled = false;
   }
+});
+
+authCode?.addEventListener('input', () => {
+  authCode.value = authCode.value.replace(/\D/g, '').slice(0, 6);
+});
+
+authCodeForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!authClient) {
+    setAuthStatus('登录服务未配置。', true);
+    return;
+  }
+  if (!pendingAuthEmail) {
+    showEmailStep();
+    setAuthStatus('请重新输入邮箱获取验证码。', true);
+    return;
+  }
+  const token = (authCode?.value || '').trim();
+  if (token.length !== 6) {
+    setAuthStatus('请输入 6 位验证码。', true);
+    return;
+  }
+  if (authVerify) authVerify.disabled = true;
+  setAuthStatus('正在验证…');
+  try {
+    const { data, error } = await authClient.auth.verifyOtp({
+      email: pendingAuthEmail,
+      token,
+      type: 'email'
+    });
+    if (error) throw error;
+    if (data?.user) {
+      authUser = data.user;
+      updateAuthUI();
+      closeAuthModal();
+      void refreshCredits();
+    }
+  } catch (error) {
+    setAuthStatus(error?.message || '验证码无效或已过期，请重新获取。', true);
+  } finally {
+    if (authVerify) authVerify.disabled = false;
+  }
+});
+
+authResend?.addEventListener('click', async () => {
+  if (!pendingAuthEmail || !authClient) {
+    showEmailStep();
+    return;
+  }
+  if (authResend) authResend.disabled = true;
+  setAuthStatus('正在重新发送验证码…');
+  try {
+    await sendAuthCode(pendingAuthEmail);
+    setAuthStatus('验证码已重新发送，请查看邮箱。');
+  } catch (error) {
+    setAuthStatus(error?.message || '发送失败，请稍后重试。', true);
+  } finally {
+    if (authResend) authResend.disabled = false;
+  }
+});
+
+authChangeEmail?.addEventListener('click', () => {
+  showEmailStep();
+  if (authEmail) authEmail.focus();
 });
 
 accountLogout?.addEventListener('click', async () => {

@@ -588,9 +588,9 @@ composer.setSize(window.innerWidth, window.innerHeight);
 const renderPass = new RenderPass(scene, camera);
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  IS_MOBILE ? 0.3 : 0.34,
-  0.52,
-  0.9
+  IS_MOBILE ? 0.24 : 0.27,
+  0.18,
+  1.0
 );
 const outputPass = new OutputPass();
 composer.addPass(renderPass);
@@ -2751,7 +2751,7 @@ earthTilt.add(earthSpinGroup);
 
 /* 昼面与夜面合并在一张地球表面着色器中：
    夜灯使用同一球面深度，避免独立夜面球在超大尺度下被地表遮住。 */
-const EARTH_NIGHT_STRENGTH = 5.0;
+const EARTH_NIGHT_STRENGTH = 3.0;
 const earthSurfaceUniforms = {
   uSunDir: { value: SUN_DIRECTION.clone() }
 };
@@ -5766,7 +5766,7 @@ function onResize() {
   starField.material.uniforms.uPixelRatio.value = pixelRatio;
   const mobileNow = width <= 760;
   if (mobileNow !== IS_MOBILE) {
-    bloomPass.strength = mobileNow ? 0.3 : 0.34;
+    bloomPass.strength = mobileNow ? 0.24 : 0.27;
   }
 }
 window.addEventListener('resize', onResize);

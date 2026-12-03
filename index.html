@@ -367,6 +367,10 @@
     <section class="console__section">
       <div class="section-title"><span>深空声场</span></div>
       <label class="switch-row"><span>宇宙背景音</span><input id="toggleAmbience" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+      <label class="slider-row">
+        <span class="slider-label">音量<output id="ambienceVolumeValue">55%</output></span>
+        <input id="ambienceVolume" type="range" min="0" max="1" step="0.01" value="0.55">
+      </label>
     </section>
 
     <section class="console__section">
@@ -4699,13 +4703,30 @@ setConsoleCollapsed(readConsoleCollapsed(), false);
 
 /* ---------- 深空背景音：程序化合成，不加载外部音频 ---------- */
 const AMBIENCE_KEY = 'orbital-ambience-enabled';
+const AMBIENCE_VOLUME_KEY = 'orbital-ambience-volume';
 const ambience = {
   ctx: null,
   master: null,
   enabled: true,
   started: false,
+  volume: 0.55,
   suspendTimer: 0
 };
+
+function ambienceMasterLevel() {
+  return 0.72 * ambience.volume;
+}
+
+function readAmbienceVolume() {
+  try {
+    const raw = localStorage.getItem(AMBIENCE_VOLUME_KEY);
+    if (raw === null || raw === '') return 0.55;
+    const saved = Number(raw);
+    return Number.isFinite(saved) ? Math.min(1, Math.max(0, saved)) : 0.55;
+  } catch (error) {
+    return 0.55;
+  }
+}
 
 function readAmbiencePreference() {
   try {
@@ -4730,19 +4751,21 @@ function buildAmbientGraph() {
   /* 低频深空底噪：几个极轻的正弦分层，经低通滤波器 */
   const droneFilter = ctx.createBiquadFilter();
   droneFilter.type = 'lowpass';
-  droneFilter.frequency.value = 170;
+  droneFilter.frequency.value = 220;
   droneFilter.Q.value = 0.55;
   droneFilter.connect(bus);
 
   const droneGain = ctx.createGain();
-  droneGain.gain.value = 0.62;
+  droneGain.gain.value = 0.72;
   droneGain.connect(droneFilter);
 
   const layers = [
-    [55, 0.036, -7],
-    [82.5, 0.018, 4],
-    [110, 0.014, -3],
-    [164.8, 0.0065, 6]
+    [55, 0.045, -7],
+    [82.5, 0.028, 4],
+    [110, 0.022, -3],
+    [164.8, 0.012, 6],
+    [220, 0.007, -4],
+    [329.6, 0.0035, 3]
   ];
   for (const [frequency, level, detune] of layers) {
     const osc = ctx.createOscillator();
@@ -4779,17 +4802,28 @@ function buildAmbientGraph() {
   noise.loop = true;
   const noiseFilter = ctx.createBiquadFilter();
   noiseFilter.type = 'lowpass';
-  noiseFilter.frequency.value = 260;
-  noiseFilter.Q.value = 0.45;
+  noiseFilter.frequency.value = 420;
+  noiseFilter.Q.value = 0.4;
   const noiseGain = ctx.createGain();
-  noiseGain.gain.value = 0.038;
+  noiseGain.gain.value = 0.045;
   noise.connect(noiseFilter);
   noiseFilter.connect(noiseGain);
   noiseGain.connect(bus);
+
+  /* 一点点更高的“空间风”，避免低频在小音箱上完全听不到 */
+  const airFilter = ctx.createBiquadFilter();
+  airFilter.type = 'bandpass';
+  airFilter.frequency.value = 820;
+  airFilter.Q.value = 0.45;
+  const airGain = ctx.createGain();
+  airGain.gain.value = 0.012;
+  noise.connect(airFilter);
+  airFilter.connect(airGain);
+  airGain.connect(bus);
   noise.start();
 
   master.gain.setValueAtTime(0, ctx.currentTime);
-  master.gain.linearRampToValueAtTime(0.075, ctx.currentTime + 3.2);
+  master.gain.linearRampToValueAtTime(ambienceMasterLevel(), ctx.currentTime + 3.2);
 
   ambience.ctx = ctx;
   ambience.master = master;
@@ -4807,7 +4841,7 @@ function startAmbientAudio() {
     }
     const now = ambience.ctx.currentTime;
     ambience.master.gain.cancelScheduledValues(now);
-    ambience.master.gain.setTargetAtTime(0.075, now, 1.4);
+    ambience.master.gain.setTargetAtTime(ambienceMasterLevel(), now, 1.4);
   } catch (error) {
     console.warn('[ambience] audio unavailable', error);
   }
@@ -4833,8 +4867,13 @@ function stopAmbientAudio(suspend = false) {
 }
 
 const toggleAmbience = dom('toggleAmbience');
+const ambienceVolumeInput = dom('ambienceVolume');
+const ambienceVolumeValue = dom('ambienceVolumeValue');
 ambience.enabled = readAmbiencePreference();
+ambience.volume = readAmbienceVolume();
 if (toggleAmbience) toggleAmbience.checked = ambience.enabled;
+if (ambienceVolumeInput) ambienceVolumeInput.value = String(ambience.volume);
+if (ambienceVolumeValue) ambienceVolumeValue.textContent = `${Math.round(ambience.volume * 100)}%`;
 
 function applyAmbience(enabled, persist = true) {
   ambience.enabled = enabled;
@@ -4855,6 +4894,25 @@ function applyAmbience(enabled, persist = true) {
 
 toggleAmbience?.addEventListener('change', (event) => {
   applyAmbience(event.target.checked);
+});
+
+ambienceVolumeInput?.addEventListener('input', (event) => {
+  const value = Math.min(1, Math.max(0, Number(event.target.value)));
+  ambience.volume = value;
+  if (ambienceVolumeValue) ambienceVolumeValue.textContent = `${Math.round(value * 100)}%`;
+  try {
+    localStorage.setItem(AMBIENCE_VOLUME_KEY, String(value));
+  } catch (error) {
+    /* private browsing may disallow localStorage */
+  }
+  if (ambience.enabled) {
+    if (!ambience.ctx) startAmbientAudio();
+    else if (ambience.master) {
+      const now = ambience.ctx.currentTime;
+      ambience.master.gain.cancelScheduledValues(now);
+      ambience.master.gain.setTargetAtTime(ambienceMasterLevel(), now, 0.25);
+    }
+  }
 });
 
 /* 浏览器禁止自动播放：第一次真实交互时再创建 AudioContext */

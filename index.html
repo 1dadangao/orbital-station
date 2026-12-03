@@ -365,6 +365,11 @@
     </section>
 
     <section class="console__section">
+      <div class="section-title"><span>深空声场</span></div>
+      <label class="switch-row"><span>宇宙背景音</span><input id="toggleAmbience" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label>
+    </section>
+
+    <section class="console__section">
       <div class="section-title"><span>轨道速率</span></div>
       <label class="slider-row">
         <span class="slider-label">地球自转<output id="earthValue">0.60×</output></span>
@@ -4690,6 +4695,196 @@ function readConsoleCollapsed() {
 consoleCollapseButton?.addEventListener('click', () => setConsoleCollapsed(true));
 consoleTabButton?.addEventListener('click', () => setConsoleCollapsed(false));
 setConsoleCollapsed(readConsoleCollapsed(), false);
+
+
+/* ---------- 深空背景音：程序化合成，不加载外部音频 ---------- */
+const AMBIENCE_KEY = 'orbital-ambience-enabled';
+const ambience = {
+  ctx: null,
+  master: null,
+  enabled: true,
+  started: false,
+  suspendTimer: 0
+};
+
+function readAmbiencePreference() {
+  try {
+    return localStorage.getItem(AMBIENCE_KEY) !== 'off';
+  } catch (error) {
+    return true;
+  }
+}
+
+function buildAmbientGraph() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return false;
+  const ctx = new AudioContextClass();
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(ctx.destination);
+
+  const bus = ctx.createGain();
+  bus.gain.value = 1;
+  bus.connect(master);
+
+  /* 低频深空底噪：几个极轻的正弦分层，经低通滤波器 */
+  const droneFilter = ctx.createBiquadFilter();
+  droneFilter.type = 'lowpass';
+  droneFilter.frequency.value = 170;
+  droneFilter.Q.value = 0.55;
+  droneFilter.connect(bus);
+
+  const droneGain = ctx.createGain();
+  droneGain.gain.value = 0.62;
+  droneGain.connect(droneFilter);
+
+  const layers = [
+    [55, 0.036, -7],
+    [82.5, 0.018, 4],
+    [110, 0.014, -3],
+    [164.8, 0.0065, 6]
+  ];
+  for (const [frequency, level, detune] of layers) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = frequency;
+    osc.detune.value = detune;
+    const gain = ctx.createGain();
+    gain.gain.value = level;
+    osc.connect(gain);
+    gain.connect(droneGain);
+    osc.start();
+  }
+
+  /* 极慢的滤波器呼吸，像很远的太阳风 */
+  const breath = ctx.createOscillator();
+  breath.frequency.value = 0.045;
+  const breathDepth = ctx.createGain();
+  breathDepth.gain.value = 42;
+  breath.connect(breathDepth);
+  breathDepth.connect(droneFilter.frequency);
+  breath.start();
+
+  /* 布朗噪声：低频空间尘埃感 */
+  const noiseBuffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 6), ctx.sampleRate);
+  const noiseData = noiseBuffer.getChannelData(0);
+  let brown = 0;
+  for (let i = 0; i < noiseData.length; i++) {
+    const white = Math.random() * 2 - 1;
+    brown = (brown + 0.02 * white) / 1.02;
+    noiseData[i] = brown * 3.4;
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuffer;
+  noise.loop = true;
+  const noiseFilter = ctx.createBiquadFilter();
+  noiseFilter.type = 'lowpass';
+  noiseFilter.frequency.value = 260;
+  noiseFilter.Q.value = 0.45;
+  const noiseGain = ctx.createGain();
+  noiseGain.gain.value = 0.038;
+  noise.connect(noiseFilter);
+  noiseFilter.connect(noiseGain);
+  noiseGain.connect(bus);
+  noise.start();
+
+  master.gain.setValueAtTime(0, ctx.currentTime);
+  master.gain.linearRampToValueAtTime(0.075, ctx.currentTime + 3.2);
+
+  ambience.ctx = ctx;
+  ambience.master = master;
+  ambience.started = true;
+  return true;
+}
+
+function startAmbientAudio() {
+  if (!ambience.enabled) return;
+  try {
+    if (!ambience.ctx && !buildAmbientGraph()) return;
+    window.clearTimeout(ambience.suspendTimer);
+    if (ambience.ctx.state === 'suspended') {
+      ambience.ctx.resume().catch(() => {});
+    }
+    const now = ambience.ctx.currentTime;
+    ambience.master.gain.cancelScheduledValues(now);
+    ambience.master.gain.setTargetAtTime(0.075, now, 1.4);
+  } catch (error) {
+    console.warn('[ambience] audio unavailable', error);
+  }
+}
+
+function stopAmbientAudio(suspend = false) {
+  if (!ambience.ctx || !ambience.master) return;
+  try {
+    const now = ambience.ctx.currentTime;
+    ambience.master.gain.cancelScheduledValues(now);
+    ambience.master.gain.setTargetAtTime(0, now, 0.5);
+    window.clearTimeout(ambience.suspendTimer);
+    if (suspend) {
+      ambience.suspendTimer = window.setTimeout(() => {
+        if (ambience.ctx && !ambience.enabled) {
+          ambience.ctx.suspend().catch(() => {});
+        }
+      }, 1200);
+    }
+  } catch (error) {
+    /* no-op */
+  }
+}
+
+const toggleAmbience = dom('toggleAmbience');
+ambience.enabled = readAmbiencePreference();
+if (toggleAmbience) toggleAmbience.checked = ambience.enabled;
+
+function applyAmbience(enabled, persist = true) {
+  ambience.enabled = enabled;
+  if (toggleAmbience) toggleAmbience.checked = enabled;
+  if (persist) {
+    try {
+      localStorage.setItem(AMBIENCE_KEY, enabled ? 'on' : 'off');
+    } catch (error) {
+      /* private browsing may disallow localStorage */
+    }
+  }
+  if (enabled) {
+    startAmbientAudio();
+  } else {
+    stopAmbientAudio(true);
+  }
+}
+
+toggleAmbience?.addEventListener('change', (event) => {
+  applyAmbience(event.target.checked);
+});
+
+/* 浏览器禁止自动播放：第一次真实交互时再创建 AudioContext */
+function startAmbientOnFirstGesture() {
+  if (!ambience.enabled) return;
+  startAmbientAudio();
+  document.removeEventListener('pointerdown', startAmbientOnFirstGesture, true);
+  document.removeEventListener('keydown', startAmbientOnFirstGesture, true);
+}
+document.addEventListener('pointerdown', startAmbientOnFirstGesture, true);
+document.addEventListener('keydown', startAmbientOnFirstGesture, true);
+
+document.addEventListener('visibilitychange', () => {
+  if (!ambience.ctx) return;
+  if (document.hidden) {
+    ambience.ctx.suspend().catch(() => {});
+  } else if (ambience.enabled) {
+    startAmbientAudio();
+  }
+});
+
+window.addEventListener('pagehide', () => {
+  window.clearTimeout(ambience.suspendTimer);
+  if (ambience.ctx) {
+    ambience.ctx.close().catch(() => {});
+    ambience.ctx = null;
+    ambience.master = null;
+    ambience.started = false;
+  }
+}, { once: true });
 
 dom('toggleCity').addEventListener('change', (event) => {
   earthDayMaterial.emissiveIntensity = event.target.checked ? EARTH_NIGHT_STRENGTH : 0;

@@ -93,6 +93,30 @@
     display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
     padding:18px 18px 16px;border-bottom:1px solid var(--line);
   }
+  .console__head-actions{display:flex;align-items:center;gap:10px}
+  .console-collapse{
+    width:24px;height:24px;padding:0;border:1px solid rgba(194,208,208,.18);
+    background:rgba(255,255,255,.025);color:#879a94;font:18px/1 var(--mono);
+    cursor:pointer;transition:color .2s,border-color .2s,background .2s;
+  }
+  .console-collapse:hover{color:#f0c38b;border-color:rgba(230,180,110,.5);background:rgba(230,180,110,.08)}
+  .console.is-collapsed{opacity:0;visibility:hidden;pointer-events:none;transform:translateX(calc(100% + 26px))}
+  .console-tab{
+    position:fixed;z-index:7;right:0;top:50%;width:31px;height:108px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+    padding:0;border:1px solid rgba(194,208,208,.2);border-right:0;
+    background:rgba(5,10,11,.86);color:#b9c9c3;font:10px/1 var(--mono);letter-spacing:.18em;
+    writing-mode:vertical-rl;text-orientation:mixed;
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    box-shadow:-8px 0 28px rgba(0,0,0,.3);
+    cursor:pointer;transform:translate(110%,-50%);opacity:0;visibility:hidden;pointer-events:none;
+    transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .25s,visibility .25s,color .2s,border-color .2s;
+  }
+  .console-tab span:first-child{writing-mode:horizontal-tb;font-size:18px;color:#d6a566;line-height:1}
+  .console-tab:hover{color:#f0c38b;border-color:rgba(230,180,110,.5);background:rgba(23,22,17,.92)}
+  body.console-collapsed .console-tab{transform:translate(0,-50%);opacity:1;visibility:visible;pointer-events:auto}
+  body.dialogue-active .console-tab,
+  body.moon-active .console-tab{opacity:0;visibility:hidden;pointer-events:none}
   .console h2{margin:0;font-size:15px;font-weight:500;letter-spacing:.14em}
   .status{
     display:inline-flex;align-items:center;gap:6px;margin-top:3px;
@@ -229,7 +253,7 @@
   body.dialogue-active .hint{opacity:0}
   body.dialogue-active .console,
   body.moon-active .console{opacity:0;visibility:hidden;pointer-events:none}
-  .console{transition:opacity .28s ease,visibility .28s}
+  .console{transition:opacity .28s ease,visibility .28s,transform .38s cubic-bezier(.22,1,.36,1)}
   .cabin-exit,
   .moon-exit{
     position:fixed;z-index:9;top:24px;right:24px;display:none;align-items:center;gap:7px;
@@ -319,7 +343,10 @@
       <div>
         <h2>观测控制台</h2>
       </div>
-      <span class="status"><i></i>在线</span>
+      <div class="console__head-actions">
+        <span class="status"><i></i>在线</span>
+        <button class="console-collapse" id="consoleCollapse" type="button" aria-label="收起控制台" title="收起控制台" aria-expanded="true">›</button>
+      </div>
     </div>
 
     <section class="console__section">
@@ -387,6 +414,10 @@
       </div>
     </section>
   </aside>
+
+  <button class="console-tab" id="consoleTab" type="button" aria-label="展开控制台" title="展开控制台" aria-hidden="true">
+    <span aria-hidden="true">‹</span><span>控制台</span>
+  </button>
 
   <button class="cabin-exit" id="cabinExit" type="button" aria-label="退出舱内视角">退出舱内 ×</button>
   <button class="moon-exit" id="moonExit" type="button" aria-label="退出月球视角">退出月球 ×</button>
@@ -3562,6 +3593,40 @@ drawConsoleScreen();
 /* ============================================================
    11. UI 绑定
    ============================================================ */
+/* 控制台收起：面板滑出右边界，只留一个窄标签，避免遮挡舷窗视线 */
+const consolePanel = document.querySelector('.console');
+const consoleCollapseButton = dom('consoleCollapse');
+const consoleTabButton = dom('consoleTab');
+const CONSOLE_COLLAPSE_KEY = 'orbital-console-collapsed';
+
+function setConsoleCollapsed(collapsed, persist = true) {
+  if (!consolePanel) return;
+  consolePanel.classList.toggle('is-collapsed', collapsed);
+  document.body.classList.toggle('console-collapsed', collapsed);
+  consolePanel.setAttribute('aria-hidden', String(collapsed));
+  if (consoleCollapseButton) consoleCollapseButton.setAttribute('aria-expanded', String(!collapsed));
+  if (consoleTabButton) consoleTabButton.setAttribute('aria-hidden', String(!collapsed));
+  if (persist) {
+    try {
+      localStorage.setItem(CONSOLE_COLLAPSE_KEY, collapsed ? '1' : '0');
+    } catch (error) {
+      /* private browsing may disallow localStorage */
+    }
+  }
+}
+
+function readConsoleCollapsed() {
+  try {
+    return localStorage.getItem(CONSOLE_COLLAPSE_KEY) === '1';
+  } catch (error) {
+    return false;
+  }
+}
+
+consoleCollapseButton?.addEventListener('click', () => setConsoleCollapsed(true));
+consoleTabButton?.addEventListener('click', () => setConsoleCollapsed(false));
+setConsoleCollapsed(readConsoleCollapsed(), false);
+
 dom('toggleCity').addEventListener('change', (event) => {
   earthDayMaterial.emissiveIntensity = event.target.checked ? EARTH_NIGHT_STRENGTH : 0;
 });

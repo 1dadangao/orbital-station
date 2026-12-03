@@ -94,7 +94,7 @@ Supabase Dashboard → Authentication → URL Configuration：
 
 Supabase Dashboard → Authentication → Email Templates → **Magic Link**。
 
-把模板改成包含 `{{ .Token }}`，否则邮件里只有链接，没有 6 位验证码。示例：
+把模板改成包含 `{{ .Token }}`，否则邮件里只有链接，没有 8 位验证码。示例：
 
 ```html
 <h2>邮箱验证码</h2>
@@ -103,7 +103,7 @@ Supabase Dashboard → Authentication → Email Templates → **Magic Link**。
 <p>验证码请勿泄露；如果不是你本人操作，请忽略此邮件。</p>
 ```
 
-保存模板。前端登录框会先发送验证码，再让你输入 6 位验证码完成登录。
+保存模板。前端登录框会先发送验证码，再让你输入 8 位验证码完成登录。
 
 ### 4. 重新部署 Worker
 

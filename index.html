@@ -395,7 +395,7 @@
     <div class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
       <button class="auth-close" id="authClose" type="button" aria-label="关闭登录">×</button>
       <h2 id="authTitle">邮箱验证码登录</h2>
-      <p id="authIntro">输入邮箱，我们会发送一个 6 位验证码。登录后每个账号有 10 次免费额度。</p>
+      <p id="authIntro">输入邮箱，我们会发送一个 8 位验证码。登录后每个账号有 10 次免费额度。</p>
       <form class="auth-form" id="authForm">
         <input id="authEmail" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="邮箱">
         <button type="submit" id="authSend">发送验证码</button>
@@ -403,7 +403,7 @@
       <div id="authCodeStep" hidden>
         <p class="auth-code-note">验证码已发送至 <b id="authEmailEcho"></b></p>
         <form class="auth-form" id="authCodeForm">
-          <input id="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6 位验证码" aria-label="邮箱验证码">
+          <input id="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]*" placeholder="8 位验证码" aria-label="邮箱验证码">
           <button type="submit" id="authVerify">验证并登录</button>
         </form>
         <div class="auth-actions">
@@ -3860,7 +3860,7 @@ authForm?.addEventListener('submit', async (event) => {
 });
 
 authCode?.addEventListener('input', () => {
-  authCode.value = authCode.value.replace(/\D/g, '').slice(0, 6);
+  authCode.value = authCode.value.replace(/\D/g, '').slice(0, 8);
 });
 
 authCodeForm?.addEventListener('submit', async (event) => {
@@ -3875,8 +3875,8 @@ authCodeForm?.addEventListener('submit', async (event) => {
     return;
   }
   const token = (authCode?.value || '').trim();
-  if (token.length !== 6) {
-    setAuthStatus('请输入 6 位验证码。', true);
+  if (token.length !== 8) {
+    setAuthStatus('请输入 8 位验证码。', true);
     return;
   }
   if (authVerify) authVerify.disabled = true;

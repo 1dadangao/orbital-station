@@ -1,0 +1,6 @@
+name = "orbital-station-ai"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+DEEPSEEK_MODEL = "deepseek-chat"

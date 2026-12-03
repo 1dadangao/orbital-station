@@ -343,6 +343,8 @@
   </div>
 </div>
 
+<script src="config.js"></script>
+
 <script type="importmap">
 {
   "imports": {
@@ -3553,11 +3555,13 @@ const cabinExit = dom('cabinExit');
 const openDialogButton = dom('openDialog');
 let dialogueActive = false;
 
-/* DeepSeek 通过本机代理调用（deepseek-proxy.py）。
-   API Key 只保存在 orbital-station/.env，不进入前端代码。
-   代理地址固定在本机 8787 端口；修改模型或密钥不需要改这里。 */
+/* 本地使用 8787 代理；GitHub Pages 使用 config.js 中的公网 Worker 地址。
+   API Key 永远不进入前端：本地放在 .env，公网放在 Cloudflare Worker Secret。 */
+const LOCAL_AI_ENDPOINT = 'http://127.0.0.1:8787/api/chat';
+const PUBLIC_AI_ENDPOINT = (window.ORBITAL_AI_CONFIG && window.ORBITAL_AI_CONFIG.publicEndpoint) || '';
+const IS_LOCAL_PAGE = location.protocol === 'file:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost';
 const AI_API = {
-  endpoint: 'http://127.0.0.1:8787/api/chat',
+  endpoint: IS_LOCAL_PAGE ? LOCAL_AI_ENDPOINT : PUBLIC_AI_ENDPOINT,
   model: 'deepseek-chat',
   useProxy: true,
   systemPrompt: '你是近地轨道空间站 LEO-07 的舱载 AI 助手。当前舱内环境稳定，空间站运行于约 420 公里近地轨道。请用简洁、冷静、专业的航天任务口吻回答乘员。'
@@ -3637,7 +3641,10 @@ function localAIReply(history) {
 }
 
 async function requestAIReply(history) {
-  /* DeepSeek/OpenAI 兼容请求统一发给本地代理；代理负责附加密钥、处理 CORS。 */
+  if (!AI_API.endpoint) {
+    return '公网 AI 代理尚未配置。请在 Cloudflare 部署 Worker 后，把地址填入 config.js。';
+  }
+  /* DeepSeek/OpenAI 兼容请求统一发给代理；代理负责附加密钥、处理 CORS。 */
   const configured = AI_API.useProxy || (AI_API.apiKey && !/YOUR_API_KEY|YOUR_KEY|REPLACE/i.test(AI_API.apiKey));
   if (configured) {
     try {

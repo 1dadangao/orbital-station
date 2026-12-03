@@ -1,1 +1,5 @@
 .env
+worker/.wrangler/
+.wrangler/
+.dev.vars
+worker/.dev.vars

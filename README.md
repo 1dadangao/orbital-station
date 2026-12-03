@@ -60,3 +60,71 @@ window.ORBITAL_AI_CONFIG = {
 5. 复制 Worker 地址（形如 `https://orbital-station-ai.xxx.workers.dev`），在末尾加 `/chat`，填入 `config.js` 的 `publicEndpoint`。
 
 Worker 已限制 CORS 来源为 `https://1dadangao.github.io`、`http://127.0.0.1:8765`、`http://localhost:8765`，并将 `max_tokens` 限制为 500。公网接口仍可能被非浏览器客户端调用，建议在 Cloudflare 配置限流规则并设置 DeepSeek 余额告警。
+
+## 账号、10 次免费额度与兑换码
+
+这个功能使用 Supabase Auth + Postgres，由 Cloudflare Worker 校验登录并扣次数。
+
+### 1. 建表与函数
+
+打开 Supabase Dashboard → SQL Editor，把 `supabase/schema.sql` 全部粘贴执行。
+
+它会创建：
+
+- `profiles`：每个账号的剩余次数，新账号默认 10 次
+- `ai_requests`：一次 AI 请求的预扣/退款记录
+- `redeem_codes`：兑换码
+- `get_my_credits()`、`begin_ai_request()`、`finish_ai_request()`、`redeem_code()`
+
+每个用户只能通过函数操作自己的额度；`profiles` 不允许直接改余额。
+
+### 2. Supabase 登录回调地址
+
+Supabase Dashboard → Authentication → URL Configuration：
+
+- Site URL：`https://1dadangao.github.io/orbital-station/`
+- Redirect URLs 增加：
+  - `https://1dadangao.github.io/orbital-station/`
+  - `http://127.0.0.1:8765/index.html`
+  - `http://localhost:8765/index.html`
+
+登录使用邮箱魔法链接；第一次登录自动创建账号并赠送 10 次。
+
+### 3. 重新部署 Worker
+
+把 `worker/worker.js` 更新到 Cloudflare Worker 后 Deploy。Worker 现在会：
+
+- 校验 Supabase 登录 Token
+- 请求前预扣 1 次
+- DeepSeek 失败时自动退回次数
+- 额度不足返回 402
+
+不需要新增 Cloudflare Secret；`DEEPSEEK_API_KEY` 继续使用原来的。
+
+### 4. 生成兑换码 / 手动加次数
+
+在 Supabase SQL Editor 中生成兑换码：
+
+```sql
+insert into public.redeem_codes (code, credits)
+values ('ORBIT-7K2M-9QX4', 50);
+```
+
+给指定邮箱手动加 50 次：
+
+```sql
+update public.profiles
+set credits = credits + 50
+where id = (select id from auth.users where email = 'user@example.com');
+```
+
+### 5. 前端
+
+`config.js` 已写入 Supabase Project URL 和 publishable key；不要写 secret key。
+
+页面里：
+
+- `舱内通信 → 登录 / 注册邮箱`
+- 登录后显示剩余次数和兑换码输入框
+- 每次成功 AI 回复扣 1 次
+- `AI 对话` 开关仍可随时关闭入口

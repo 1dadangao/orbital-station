@@ -164,6 +164,41 @@
   .preset:focus-visible{outline:1px solid var(--amber);outline-offset:2px}
   .preset:active{background:rgba(214,165,102,.18)}
 
+  /* ---------- account / auth ---------- */
+  .account-box{margin:0 0 11px;padding:9px 10px;border:1px solid rgba(194,208,208,.14);background:rgba(255,255,255,.018)}
+  .account-login{width:100%;border:1px solid rgba(159,213,200,.3);background:rgba(159,213,200,.045);color:#c4d6d0;padding:9px 10px;font-size:11px;letter-spacing:.06em;cursor:pointer;text-align:left}
+  .account-login:hover{border-color:rgba(159,213,200,.55);background:rgba(159,213,200,.09)}
+  .account-login:disabled{opacity:.5;cursor:default}
+  .account-email{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9fb0ab;font:10px/1.4 var(--mono)}
+  .account-credit{margin-top:5px;color:#d6a566;font-size:11px;letter-spacing:.04em}
+  .account-credit b{font:14px/1 var(--mono);font-weight:500;color:#f0c38b}
+  .redeem-form{display:flex;gap:6px;margin-top:9px}
+  .redeem-form input{min-width:0;flex:1;border:1px solid rgba(194,208,208,.2);background:#071011;color:#dfe9e4;padding:7px 8px;outline:none;font:10px/1.3 var(--mono)}
+  .redeem-form input:focus{border-color:rgba(159,213,200,.55)}
+  .redeem-form button{border:1px solid rgba(230,180,110,.4);background:rgba(230,180,110,.08);color:#f0c38b;padding:7px 10px;font-size:10px;cursor:pointer}
+  .redeem-form button:hover{background:rgba(230,180,110,.16)}
+  .account-status{min-height:14px;margin-top:5px;color:#88a099;font-size:10px;line-height:1.4}
+  .account-status.is-error{color:#e09a86}
+  .account-logout{margin-top:7px;border:0;background:transparent;color:#6d7d78;padding:0;font-size:10px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .account-logout:hover{color:#b9c9c3}
+
+  .auth-modal{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s,visibility .22s}
+  .auth-modal.is-visible{opacity:1;visibility:visible;pointer-events:auto}
+  .auth-dialog{position:relative;width:min(420px,100%);padding:26px 26px 22px;border:1px solid rgba(159,213,200,.24);background:#071011;box-shadow:0 30px 100px rgba(0,0,0,.7)}
+  .auth-dialog h2{margin:0 0 7px;font-size:18px;font-weight:500;letter-spacing:.08em;color:#e4ece8}
+  .auth-dialog p{margin:0 0 16px;color:#849691;font-size:12px;line-height:1.7}
+  .auth-close{position:absolute;top:10px;right:12px;border:0;background:transparent;color:#71837d;font-size:22px;line-height:1;cursor:pointer}
+  .auth-close:hover{color:#f0c38b}
+  .auth-form{display:flex;flex-direction:column;gap:9px}
+  .auth-form input{border:1px solid rgba(194,208,208,.22);background:#040a0b;color:#e5ede9;padding:11px;outline:none;font:13px/1.4 var(--sans)}
+  .auth-form input:focus{border-color:rgba(159,213,200,.6)}
+  .auth-form button{border:1px solid rgba(230,180,110,.45);background:rgba(230,180,110,.1);color:#f0c38b;padding:10px;font-size:12px;letter-spacing:.08em;cursor:pointer}
+  .auth-form button:hover{background:rgba(230,180,110,.18)}
+  .auth-form button:disabled{opacity:.45;cursor:default}
+  .auth-status{min-height:18px;margin-top:9px;color:#9fd5c8;font-size:11px;line-height:1.5}
+  .auth-status.is-error{color:#e09a86}
+  .auth-note{margin:14px 0 0 !important;color:#596b65 !important;font-size:10px !important}
+
   /* ---------- cabin dialogue ---------- */
   .dialog-toggle{
     display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;
@@ -171,6 +206,7 @@
     cursor:pointer;text-align:left;transition:border-color .25s,background .25s,color .25s;
   }
   .dialog-toggle:hover{border-color:rgba(159,213,200,.52);background:rgba(159,213,200,.08)}
+  .dialog-toggle.is-hidden{display:none}
   .dialog-toggle.is-active{border-color:rgba(230,180,110,.72);background:rgba(230,180,110,.1)}
   .dialog-toggle__icon{
     display:grid;place-items:center;width:29px;height:29px;flex:0 0 auto;
@@ -310,6 +346,22 @@
 
     <section class="console__section">
       <div class="section-title"><span>舱内通信</span></div>
+      <div class="account-box">
+        <div id="accountSignedOut">
+          <button class="account-login" id="accountLogin" type="button">登录 / 注册邮箱</button>
+        </div>
+        <div id="accountSignedIn" hidden>
+          <div class="account-email" id="accountEmail"></div>
+          <div class="account-credit">剩余 <b id="creditCount">--</b> 次</div>
+          <form class="redeem-form" id="redeemForm" autocomplete="off">
+            <input id="redeemCode" maxlength="40" placeholder="输入兑换码" aria-label="兑换码">
+            <button type="submit">兑换</button>
+          </form>
+          <div class="account-status" id="accountStatus"></div>
+          <button class="account-logout" id="accountLogout" type="button">退出登录</button>
+        </div>
+      </div>
+      <label class="switch-row"><span>AI 对话</span><input id="toggleAIChat" type="checkbox"><span class="switch" aria-hidden="true"></span></label>
       <button class="dialog-toggle" id="openDialog" type="button">
         <span class="dialog-toggle__icon" aria-hidden="true">🎙</span>
         <span class="dialog-toggle__label">舱内对话</span>
@@ -331,6 +383,21 @@
 
   <button class="cabin-exit" id="cabinExit" type="button" aria-label="退出舱内视角">退出舱内 ×</button>
   <button class="moon-exit" id="moonExit" type="button" aria-label="退出月球视角">退出月球 ×</button>
+
+  <div class="auth-modal" id="authModal" aria-hidden="true">
+    <div class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <button class="auth-close" id="authClose" type="button" aria-label="关闭登录">×</button>
+      <h2 id="authTitle">登录以使用 AI 对话</h2>
+      <p>输入邮箱，我们会发送一个一次性登录链接。登录后每个账号有 10 次免费额度。</p>
+      <form class="auth-form" id="authForm">
+        <input id="authEmail" type="email" required autocomplete="email" placeholder="you@example.com" aria-label="邮箱">
+        <button type="submit" id="authSend">发送登录链接</button>
+      </form>
+      <div class="auth-status" id="authStatus"></div>
+      <p class="auth-note">登录链接由 Supabase 发送；如果没有收到，请检查垃圾邮件。</p>
+    </div>
+  </div>
+
   <input id="screenInput" class="screen-input" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="控制台主屏输入">
 
   <div class="hint">左键旋转 · 滚轮缩放 · 右键平移</div>
@@ -344,6 +411,7 @@
 </div>
 
 <script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 
 <script type="importmap">
 {
@@ -1623,7 +1691,20 @@ function utcNowString(includeDate = false) {
   if (!includeDate) return time;
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${time} UTC`;
 }
+const AI_CHAT_STORAGE_KEY = 'orbital-ai-chat-enabled';
+function readAIChatEnabled() {
+  try {
+    return localStorage.getItem(AI_CHAT_STORAGE_KEY) !== 'off';
+  } catch (error) {
+    return true;
+  }
+}
+let aiChatEnabled = readAIChatEnabled();
+
+let consoleScreenTimer = 0;
+
 const consoleChat = {
+  aiEnabled: aiChatEnabled,
   messages: [
     {
       role: 'ai',
@@ -3418,7 +3499,10 @@ function drawConsoleScreen(nowSeconds = performance.now() / 1000) {
     draft = draft.slice(1);
     prefix = '…';
   }
-  if (draft.length) {
+  if (!consoleChat.aiEnabled) {
+    ctx.fillStyle = 'rgba(126,148,141,.62)';
+    ctx.fillText('AI 对话已关闭', textX, textBaseline);
+  } else if (draft.length) {
     ctx.fillStyle = '#e3ece7';
     ctx.fillText(prefix + draft, textX, textBaseline);
   } else {
@@ -3426,14 +3510,14 @@ function drawConsoleScreen(nowSeconds = performance.now() / 1000) {
     ctx.fillText(consoleChat.inputFocused ? '输入指令或消息…' : '点击屏幕输入指令…', textX, textBaseline);
   }
   const cursorTextWidth = ctx.measureText(draft.length ? prefix + draft : '').width;
-  if (Math.floor(nowSeconds * 2.4) % 2 === 0) {
+  if (consoleChat.aiEnabled && Math.floor(nowSeconds * 2.4) % 2 === 0) {
     ctx.fillStyle = screenCyan;
     ctx.fillRect(textX + cursorTextWidth + 3, fieldY + fieldH * 0.28, 3, fieldH * 0.44);
   }
   ctx.textAlign = 'right';
   ctx.font = `${Math.round(W * 0.0085)}px ${screenFontMono}`;
-  ctx.fillStyle = consoleChat.aiTyping ? screenDim : screenGreen;
-  ctx.fillText(consoleChat.aiTyping ? 'TX / WAIT' : 'ENTER / SEND', fieldX + fieldW - 16, fieldY + fieldH * 0.52);
+  ctx.fillStyle = !consoleChat.aiEnabled ? screenDim : (consoleChat.aiTyping ? screenDim : screenGreen);
+  ctx.fillText(!consoleChat.aiEnabled ? 'AI 已关闭' : (consoleChat.aiTyping ? 'TX / WAIT' : 'ENTER / SEND'), fieldX + fieldW - 16, fieldY + fieldH * 0.52);
 
   /* 复古扫描线、移动扫描与低频闪 */
   ctx.globalAlpha = 0.5;
@@ -3567,6 +3651,198 @@ const AI_API = {
   systemPrompt: '你是近地轨道空间站 LEO-07 的舱载 AI 助手。当前舱内环境稳定，空间站运行于约 420 公里近地轨道。请用简洁、冷静、专业的航天任务口吻回答乘员。'
 };
 
+/* ---------- Supabase 邮箱登录与额度 ---------- */
+const AUTH_CONFIG = window.ORBITAL_AI_CONFIG || {};
+const AUTH_ENABLED = Boolean(AUTH_CONFIG.supabaseUrl && AUTH_CONFIG.supabasePublishableKey && window.supabase);
+const authClient = AUTH_ENABLED
+  ? window.supabase.createClient(AUTH_CONFIG.supabaseUrl, AUTH_CONFIG.supabasePublishableKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    })
+  : null;
+let authUser = null;
+let authCredits = null;
+
+const authModal = dom('authModal');
+const authClose = dom('authClose');
+const authForm = dom('authForm');
+const authEmail = dom('authEmail');
+const authSend = dom('authSend');
+const authStatus = dom('authStatus');
+const accountLogin = dom('accountLogin');
+const accountSignedOut = dom('accountSignedOut');
+const accountSignedIn = dom('accountSignedIn');
+const accountEmail = dom('accountEmail');
+const creditCount = dom('creditCount');
+const redeemForm = dom('redeemForm');
+const redeemCode = dom('redeemCode');
+const accountStatus = dom('accountStatus');
+const accountLogout = dom('accountLogout');
+
+function setAuthStatus(message, isError = false) {
+  if (!authStatus) return;
+  authStatus.textContent = message || '';
+  authStatus.className = `auth-status${isError ? ' is-error' : ''}`;
+}
+
+function setAccountStatus(message, isError = false) {
+  if (!accountStatus) return;
+  accountStatus.textContent = message || '';
+  accountStatus.className = `account-status${isError ? ' is-error' : ''}`;
+}
+
+function updateAuthUI() {
+  const signedIn = Boolean(authUser);
+  if (accountSignedOut) accountSignedOut.hidden = signedIn;
+  if (accountSignedIn) accountSignedIn.hidden = !signedIn;
+  if (accountLogin) {
+    accountLogin.disabled = !AUTH_ENABLED;
+    accountLogin.textContent = AUTH_ENABLED ? '登录 / 注册邮箱' : '登录服务未配置';
+  }
+  if (accountEmail) accountEmail.textContent = signedIn ? (authUser.email || '已登录') : '';
+  if (creditCount) creditCount.textContent = signedIn && authCredits !== null ? String(authCredits) : '--';
+}
+
+function openAuthModal(message = '') {
+  if (!authModal) return;
+  authModal.classList.add('is-visible');
+  authModal.setAttribute('aria-hidden', 'false');
+  setAuthStatus(message);
+  if (!AUTH_ENABLED) {
+    if (authSend) authSend.disabled = true;
+    setAuthStatus('登录服务未配置。请检查 config.js 中的 Supabase URL 和 publishable key。', true);
+  } else if (authSend) {
+    authSend.disabled = false;
+  }
+  window.setTimeout(() => {
+    if (AUTH_ENABLED && authEmail) authEmail.focus();
+  }, 120);
+}
+
+function closeAuthModal() {
+  if (!authModal) return;
+  authModal.classList.remove('is-visible');
+  authModal.setAttribute('aria-hidden', 'true');
+}
+
+async function refreshCredits() {
+  if (!authClient || !authUser) return;
+  try {
+    const { data, error } = await authClient.rpc('get_my_credits');
+    if (error) return;
+    const value = Array.isArray(data) ? data[0] : data;
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) {
+      authCredits = numeric;
+      updateAuthUI();
+    }
+  } catch (error) {
+    console.warn('[auth] credit lookup failed', error);
+  }
+}
+
+async function syncAuth() {
+  if (!authClient) {
+    updateAuthUI();
+    return;
+  }
+  try {
+    const { data } = await authClient.auth.getSession();
+    authUser = data?.session?.user || null;
+    updateAuthUI();
+    if (authUser) await refreshCredits();
+  } catch (error) {
+    console.warn('[auth] session lookup failed', error);
+    updateAuthUI();
+  }
+  authClient.auth.onAuthStateChange((event, session) => {
+    authUser = session?.user || null;
+    updateAuthUI();
+    if (authUser) {
+      closeAuthModal();
+      void refreshCredits();
+    } else if (dialogueActive) {
+      flyToView('overview');
+    }
+  });
+}
+
+accountLogin?.addEventListener('click', () => openAuthModal());
+authClose?.addEventListener('click', closeAuthModal);
+authModal?.addEventListener('click', (event) => {
+  if (event.target === authModal) closeAuthModal();
+});
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && authModal?.classList.contains('is-visible')) closeAuthModal();
+});
+
+authForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!authClient) {
+    setAuthStatus('登录服务未配置。', true);
+    return;
+  }
+  const email = (authEmail?.value || '').trim();
+  if (!email) {
+    setAuthStatus('请输入邮箱。', true);
+    return;
+  }
+  if (authSend) authSend.disabled = true;
+  setAuthStatus('正在发送登录链接…');
+  try {
+    const { error } = await authClient.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: window.location.origin + window.location.pathname }
+    });
+    if (error) throw error;
+    if (authEmail) authEmail.value = '';
+    setAuthStatus('登录链接已发送，请检查邮箱（包括垃圾邮件）。');
+  } catch (error) {
+    setAuthStatus(error?.message || '发送失败，请稍后重试。', true);
+  } finally {
+    if (authSend) authSend.disabled = false;
+  }
+});
+
+accountLogout?.addEventListener('click', async () => {
+  if (!authClient) return;
+  await authClient.auth.signOut();
+  authUser = null;
+  authCredits = null;
+  updateAuthUI();
+  if (dialogueActive) flyToView('overview');
+});
+
+redeemForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!authClient || !authUser) {
+    openAuthModal('请先登录后再兑换。');
+    return;
+  }
+  const code = (redeemCode?.value || '').trim();
+  if (!code) {
+    setAccountStatus('请输入兑换码。', true);
+    return;
+  }
+  setAccountStatus('正在兑换…');
+  try {
+    const { data, error } = await authClient.rpc('redeem_code', { p_code: code });
+    if (error) throw error;
+    const payload = Array.isArray(data) ? data[0] : data;
+    if (!payload || !payload.ok) {
+      setAccountStatus(payload?.message || '兑换码无效或已使用。', true);
+      return;
+    }
+    authCredits = Number(payload.credits);
+    if (redeemCode) redeemCode.value = '';
+    updateAuthUI();
+    setAccountStatus(`兑换成功，增加 ${payload.added} 次。`);
+  } catch (error) {
+    setAccountStatus(error?.message || '兑换失败，请稍后重试。', true);
+  }
+});
+
+void syncAuth();
+
 function focusScreenInput() {
   if (!dialogueActive) return;
   consoleChat.inputFocused = true;
@@ -3580,6 +3856,15 @@ function focusScreenInput() {
 }
 
 function enterDialogueMode() {
+  if (!aiChatEnabled) return;
+  if (!AUTH_ENABLED) {
+    openAuthModal('登录服务未配置，暂时无法使用 AI 对话。');
+    return;
+  }
+  if (!authUser) {
+    openAuthModal('请先登录邮箱账号。');
+    return;
+  }
   dialogueActive = true;
   document.body.classList.add('dialogue-active');
   openDialogButton.classList.add('is-active');
@@ -3649,9 +3934,16 @@ async function requestAIReply(history) {
   if (configured) {
     try {
       const headers = { 'Content-Type': 'application/json' };
-      if (!AI_API.useProxy && AI_API.apiKey) {
-        headers.Authorization = `Bearer ${AI_API.apiKey}`;
+      let accessToken = '';
+      if (authClient) {
+        const { data } = await authClient.auth.getSession();
+        accessToken = data?.session?.access_token || '';
       }
+      if (!accessToken) {
+        openAuthModal('登录已过期，请重新登录。');
+        throw new Error('请先登录');
+      }
+      headers.Authorization = `Bearer ${accessToken}`;
       const response = await fetch(AI_API.endpoint, {
         method: 'POST',
         headers,
@@ -3664,6 +3956,14 @@ async function requestAIReply(history) {
           ]
         })
       });
+      const creditsHeader = response.headers.get('X-Credits-Remaining');
+      if (creditsHeader !== null) {
+        const remaining = Number(creditsHeader);
+        if (Number.isFinite(remaining)) {
+          authCredits = remaining;
+          updateAuthUI();
+        }
+      }
       if (!response.ok) {
         let detail = '';
         try {
@@ -3672,7 +3972,10 @@ async function requestAIReply(history) {
         } catch (error) {
           /* keep the status code as the useful message */
         }
-        throw new Error(`DeepSeek proxy ${response.status}${detail ? ': ' + detail : ''}`);
+        if (response.status === 401) {
+          openAuthModal('登录已过期，请重新登录。');
+        }
+        throw new Error(detail || `DeepSeek proxy ${response.status}`);
       }
       const data = await response.json();
       const content = data?.choices?.[0]?.message?.content;
@@ -3703,7 +4006,7 @@ async function sendConsoleMessage(rawText) {
   try {
     reply = await requestAIReply(consoleChat.messages);
   } catch (error) {
-    reply = 'DeepSeek 接口暂时不可用。请检查本地代理是否运行，以及 .env 中的 API Key 是否已填写。';
+    reply = error && error.message ? `DeepSeek：${error.message}` : 'DeepSeek 接口暂时不可用，请稍后重试。';
   }
   consoleChat.messages.push({ role: 'ai', text: reply, time: utcNowString() });
   if (consoleChat.messages.length > 30) consoleChat.messages.shift();
@@ -3712,6 +4015,31 @@ async function sendConsoleMessage(rawText) {
   drawConsoleScreen(performance.now() / 1000);
   consoleScreenTimer = 0;
 }
+
+const toggleAIChat = dom('toggleAIChat');
+function applyAIChatState() {
+  if (toggleAIChat) toggleAIChat.checked = aiChatEnabled;
+  openDialogButton.classList.toggle('is-hidden', !aiChatEnabled);
+  openDialogButton.disabled = !aiChatEnabled;
+  screenInput.disabled = !aiChatEnabled;
+  consoleChat.aiEnabled = aiChatEnabled;
+  if (!aiChatEnabled) {
+    screenInput.blur();
+    if (dialogueActive) flyToView('overview');
+  }
+  drawConsoleScreen(performance.now() / 1000);
+  consoleScreenTimer = 0;
+}
+toggleAIChat.addEventListener('change', (event) => {
+  aiChatEnabled = event.target.checked;
+  try {
+    localStorage.setItem(AI_CHAT_STORAGE_KEY, aiChatEnabled ? 'on' : 'off');
+  } catch (error) {
+    /* private browsing may disallow localStorage */
+  }
+  applyAIChatState();
+});
+applyAIChatState();
 
 openDialogButton.addEventListener('click', enterDialogueMode);
 cabinExit.addEventListener('click', () => flyToView('overview'));
@@ -3786,7 +4114,6 @@ function updateDebris(dt) {
 
 const cabinTransitionPosition = new THREE.Vector3();
 const cabinTransitionTarget = new THREE.Vector3();
-let consoleScreenTimer = 0;
 
 function updateCameraAndStation(dt) {
   state.orbitAngle += state.orbitSpeed * dt;

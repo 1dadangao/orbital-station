@@ -114,9 +114,15 @@
   }
   .console-tab span:first-child{writing-mode:horizontal-tb;font-size:18px;color:#d6a566;line-height:1}
   .console-tab:hover{color:#f0c38b;border-color:rgba(230,180,110,.5);background:rgba(23,22,17,.92)}
+  .console-log{
+    max-height:0;overflow:hidden;opacity:0;padding:0 18px;
+    border-bottom:0 solid transparent;color:#7e918a;
+    font:9px/1.45 var(--mono);letter-spacing:.055em;
+    transition:max-height .24s ease,opacity .24s ease,padding .24s ease,border-color .24s ease;
+  }
+  .console-log.is-visible{max-height:36px;opacity:1;padding:8px 18px;border-bottom-color:var(--line)}
   body.console-collapsed .console-tab{transform:translate(0,-50%);opacity:1;visibility:visible;pointer-events:auto}
-  body.dialogue-active .console-tab,
-  body.moon-active .console-tab{opacity:0;visibility:hidden;pointer-events:none}
+  body.dialogue-active .console-tab{opacity:0;visibility:hidden;pointer-events:none}
   .console h2{margin:0;font-size:15px;font-weight:500;letter-spacing:.14em}
   .status{
     display:inline-flex;align-items:center;gap:6px;margin-top:3px;
@@ -251,8 +257,7 @@
   .dialog-toggle:hover .dialog-toggle__arrow{color:var(--amber);transform:translateX(2px)}
 
   body.dialogue-active .hint{opacity:0}
-  body.dialogue-active .console,
-  body.moon-active .console{opacity:0;visibility:hidden;pointer-events:none}
+  body.dialogue-active .console{opacity:0;visibility:hidden;pointer-events:none}
   .console{transition:opacity .28s ease,visibility .28s,transform .38s cubic-bezier(.22,1,.36,1)}
   .cabin-exit,
   .moon-exit{
@@ -263,7 +268,7 @@
     transition:border-color .2s,color .2s,background .2s;
   }
   body.dialogue-active .cabin-exit,
-  body.moon-active .moon-exit{display:inline-flex}
+  body.moon-active .moon-exit{display:inline-flex;left:24px;right:auto;top:96px}
   .cabin-exit:hover,
   .moon-exit:hover{border-color:rgba(230,180,110,.6);color:var(--amber-bright);background:rgba(230,180,110,.08)}
   .screen-input{
@@ -348,6 +353,7 @@
         <button class="console-collapse" id="consoleCollapse" type="button" aria-label="收起控制台" title="收起控制台" aria-expanded="true">›</button>
       </div>
     </div>
+    <div class="console-log" id="consoleLog" aria-live="polite"></div>
 
     <section class="console__section">
       <div class="section-title"><span>显示层</span></div>
@@ -411,6 +417,7 @@
         <button class="preset" data-view="overview">空间站全景</button>
         <button class="preset" data-view="earthFocus">地球主体</button>
         <button class="preset" data-view="moon">月亮</button>
+        <button class="preset" data-view="moonSurface">月面</button>
       </div>
     </section>
   </aside>
@@ -3005,6 +3012,700 @@ scene.add(moon);
   }
 })();
 
+
+/* ============================================================
+   月球彩蛋：玉兔号月球车 + 两名月面作业宇航员
+   低多边形、无粒子、只在月亮机位近距离可见，点击宇航员敬礼。
+   ============================================================ */
+const moonEasterEgg = {
+  site: null,
+  states: [],
+  pickRoots: [],
+  raycaster: null,
+  pointer: null,
+  pointerDown: null,
+  onPointerDown: null,
+  onPointerUp: null,
+  logTimer: 0,
+  lastClickAt: -Infinity,
+  disposed: false
+};
+
+function moonEggSmooth(value) {
+  const x = Math.min(1, Math.max(0, value));
+  return x * x * (3 - 2 * x);
+}
+
+function moonEggBox(parent, w, h, d, x, y, z, material) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+function moonEggCylinder(parent, rTop, rBottom, height, segments, x, y, z, material) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, height, segments), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+function createTireTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1a1d1c';
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(115,120,112,.42)';
+  ctx.lineWidth = 3;
+  for (let y = -size; y < size * 2; y += 18) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y + 13);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(size, y);
+    ctx.lineTo(0, y + 13);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,.55)';
+  ctx.lineWidth = 2;
+  for (let x = 0; x < size; x += 16) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, size);
+    ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 1);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function createRoverDecalTexture() {
+  const width = 512;
+  const height = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = 'rgba(225,228,223,.94)';
+  ctx.font = 'bold 108px monospace';
+  ctx.fillText('09', 26, 120);
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText('LEO-07', 32, 165);
+  ctx.strokeStyle = 'rgba(215,218,212,.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(180, 27, 300, 196);
+  ctx.beginPath();
+  ctx.moveTo(180, 115);
+  ctx.lineTo(480, 115);
+  ctx.stroke();
+  ctx.font = 'bold 44px monospace';
+  ctx.fillText('LUNAR', 205, 82);
+  ctx.font = '18px monospace';
+  ctx.fillText('MOBILITY  /  04', 205, 160);
+  ctx.fillStyle = 'rgba(180,58,50,.9)';
+  ctx.fillRect(205, 180, 58, 7);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function buildMoonRover(materials) {
+  const rover = new THREE.Group();
+
+  moonEggBox(rover, 4.25, 0.62, 2.15, 0, 1.02, 0, materials.metalLight);
+  moonEggBox(rover, 4.45, 0.16, 2.35, 0, 1.42, 0, materials.metal);
+  moonEggBox(rover, 3.85, 0.32, 1.9, 0, 1.68, 0, materials.pack);
+  moonEggBox(rover, 4.3, 0.9, 0.46, 0, 1.02, 1.28, materials.dark);
+  moonEggBox(rover, 4.34, 0.11, 0.5, 0, 1.5, 1.28, materials.metalLight);
+  moonEggBox(rover, 3.3, 0.08, 1.7, 0, 1.98, -0.05, materials.dark);
+  moonEggBox(rover, 2.7, 0.06, 0.14, 0, 2.0, -0.88, materials.metal);
+  moonEggBox(rover, 2.7, 0.06, 0.14, 0, 2.0, 0.78, materials.metal);
+  moonEggBox(rover, 0.14, 0.06, 1.7, -1.35, 2.0, -0.05, materials.metal);
+  moonEggBox(rover, 0.14, 0.06, 1.7, 1.35, 2.0, -0.05, materials.metal);
+
+  const wheelGeometry = new THREE.CylinderGeometry(0.78, 0.78, 0.58, 14);
+  const hubGeometry = new THREE.CylinderGeometry(0.24, 0.24, 0.62, 10);
+  for (const x of [-1.62, 1.62]) {
+    for (const z of [-1.28, 1.28]) {
+      const wheel = new THREE.Mesh(wheelGeometry, materials.tire);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(x, 0.78, z);
+      rover.add(wheel);
+      const hub = new THREE.Mesh(hubGeometry, materials.metalLight);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(x, 0.78, z);
+      rover.add(hub);
+      moonEggBox(rover, 0.46, 0.1, 1.12, x, 1.22, z, materials.metal);
+    }
+  }
+
+  const tank = moonEggCylinder(rover, 0.34, 0.34, 3.7, 14, 0, 0.58, 1.58, materials.metalLight);
+  tank.rotation.z = Math.PI / 2;
+  moonEggBox(rover, 4.1, 0.12, 0.12, 0, 1.62, 1.28, materials.dark);
+
+  const decalLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.45, 1.22), materials.roverDecal);
+  decalLeft.rotation.y = -Math.PI / 2;
+  decalLeft.position.set(-2.17, 1.24, -0.04);
+  rover.add(decalLeft);
+  const decalRight = decalLeft.clone();
+  decalRight.rotation.y = Math.PI / 2;
+  decalRight.position.x = 2.17;
+  rover.add(decalRight);
+
+  const mast = moonEggCylinder(rover, 0.06, 0.06, 1.3, 6, 1.3, 2.2, 0.55, materials.metalLight);
+  moonEggBox(rover, 0.4, 0.3, 0.34, 1.3, 2.94, 0.55, materials.dark);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.12, 8), materials.lens);
+  lens.rotation.x = Math.PI / 2;
+  lens.position.set(1.3, 2.94, 0.74);
+  rover.add(lens);
+
+  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.05, 0.18, 8), materials.suit);
+  dish.rotation.x = Math.PI / 2;
+  dish.position.set(-1.45, 2.22, -0.7);
+  rover.add(dish);
+  moonEggCylinder(rover, 0.045, 0.045, 0.75, 6, -1.45, 1.88, -0.7, materials.metal);
+
+  moonEggCylinder(rover, 0.055, 0.055, 1.2, 5, 1.15, 1.97, 1.02, materials.metalLight).rotation.x = 0.55;
+  const scoop = moonEggBox(rover, 0.27, 0.12, 0.34, 1.08, 2.52, 1.38, materials.gold);
+  scoop.rotation.x = -0.4;
+
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), materials.beacon);
+  beacon.position.set(0.95, 1.84, 0.8);
+  rover.add(beacon);
+
+  return rover;
+}
+
+function buildMoonAstronaut(materials, options) {
+  const root = new THREE.Group();
+  root.position.set(options.x, 0, options.z);
+  root.rotation.y = options.yaw;
+  root.userData.moonAstronaut = null;
+
+  const legGeometry = new THREE.CapsuleGeometry(0.145, 0.55, 4, 6);
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(legGeometry, materials.suit);
+    leg.position.set(side * 0.215, 0.68, 0);
+    root.add(leg);
+    moonEggBox(root, 0.33, 0.2, 0.5, side * 0.215, 0.12, 0.09, materials.joint);
+    moonEggBox(root, 0.35, 0.1, 0.16, side * 0.215, 0.52, 0.1, materials.suitShade);
+    moonEggBox(root, 0.32, 0.08, 0.34, side * 0.215, 0.28, 0.18, materials.suitShade);
+    moonEggBox(root, 0.36, 0.035, 0.55, side * 0.215, 0.045, 0.1, materials.joint);
+    moonEggBox(root, 0.08, 0.18, 0.2, side * 0.36, 0.76, 0, materials.suitShade);
+  }
+
+  const torso = new THREE.Group();
+  torso.position.y = 1.0;
+  root.add(torso);
+
+  const torsoMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.385, 0.5, 4, 8), materials.suit);
+  torsoMesh.position.y = 0.46;
+  torso.add(torsoMesh);
+  moonEggBox(torso, 0.52, 0.36, 0.08, 0, 0.52, 0.34, materials.suitShade);
+  moonEggBox(torso, 0.16, 0.09, 0.04, -0.13, 0.48, 0.39, materials.amber);
+  moonEggBox(torso, 0.16, 0.09, 0.04, 0.13, 0.48, 0.39, materials.blue);
+  moonEggBox(torso, 0.3, 0.16, 0.06, 0, 0.22, 0.38, materials.pack);
+  moonEggBox(torso, 0.07, 0.035, 0.01, -0.08, 0.24, 0.415, materials.amber);
+  moonEggBox(torso, 0.66, 0.12, 0.4, 0, 0.04, 0, materials.joint);
+  moonEggBox(torso, 0.14, 0.09, 0.012, -0.27, 0.72, 0.345, materials.flag);
+  moonEggBox(torso, 0.032, 0.032, 0.006, -0.305, 0.738, 0.353, materials.flagStar);
+  moonEggBox(torso, 0.12, 0.035, 0.31, 0.35, 0.7, 0, materials.suitShade);
+
+  const pack = moonEggBox(torso, 0.74, 0.88, 0.35, 0, 0.55, -0.4, materials.pack);
+  moonEggBox(torso, 0.46, 0.22, 0.29, 0, 1.05, -0.4, materials.suitShade);
+  moonEggBox(torso, 0.32, 0.08, 0.1, 0, 1.13, -0.4, materials.joint);
+  moonEggCylinder(torso, 0.03, 0.03, 0.65, 5, 0.22, 1.12, -0.4, materials.metalLight).rotation.z = -0.2;
+  moonEggBox(torso, 0.86, 0.08, 0.16, 0, 0.9, 0.02, materials.suitShade);
+  moonEggBox(torso, 0.1, 0.52, 0.06, -0.3, 0.42, 0.39, materials.suitShade);
+  moonEggBox(torso, 0.1, 0.52, 0.06, 0.3, 0.42, 0.39, materials.suitShade);
+  const hoseA = moonEggCylinder(torso, 0.022, 0.022, 0.38, 5, -0.31, 0.8, -0.18, materials.joint);
+  hoseA.rotation.x = 0.5;
+  hoseA.rotation.z = -0.35;
+  const hoseB = moonEggCylinder(torso, 0.022, 0.022, 0.32, 5, 0.32, 0.82, -0.16, materials.joint);
+  hoseB.rotation.x = -0.4;
+  hoseB.rotation.z = 0.3;
+
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12), materials.suit);
+  helmet.position.set(0, 1.28, 0);
+  torso.add(helmet);
+  const neck = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.045, 4, 14), materials.joint);
+  neck.rotation.x = Math.PI / 2;
+  neck.position.set(0, 0.98, 0);
+  torso.add(neck);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.285, 16, 12), materials.visor);
+  visor.scale.set(1, 0.9, 0.42);
+  visor.position.set(0, 1.29, 0.235);
+  torso.add(visor);
+
+  function createArm(side) {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.47, 0.77, 0);
+    torso.add(arm);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.3, 4, 6), materials.suit);
+    upper.position.y = -0.25;
+    arm.add(upper);
+    const shoulderRing = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.026, 4, 12), materials.suitShade);
+    shoulderRing.rotation.x = Math.PI / 2;
+    shoulderRing.position.y = -0.03;
+    arm.add(shoulderRing);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.49;
+    arm.add(elbow);
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 4, 6), materials.suit);
+    fore.position.y = -0.22;
+    elbow.add(fore);
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), materials.joint);
+    glove.position.y = -0.47;
+    elbow.add(glove);
+    const wrist = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 4, 10), materials.suitShade);
+    wrist.rotation.x = Math.PI / 2;
+    wrist.position.y = -0.37;
+    elbow.add(wrist);
+    return { arm, elbow, glove };
+  }
+
+  const right = createArm(1);
+  const left = createArm(-1);
+
+  if (options.working) {
+    const tool = new THREE.Group();
+    tool.position.set(0, -0.5, 0.02);
+    left.elbow.add(tool);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.7, 5), materials.metalLight);
+    handle.rotation.x = 0.85;
+    handle.position.y = -0.25;
+    tool.add(handle);
+    const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.26), materials.gold);
+    scoop.position.set(0, -0.58, 0.23);
+    scoop.rotation.x = -0.5;
+    tool.add(scoop);
+  } else {
+    const tablet = new THREE.Group();
+    tablet.position.set(0, -0.47, 0.08);
+    left.elbow.add(tablet);
+    moonEggBox(tablet, 0.34, 0.24, 0.035, 0, -0.06, 0, materials.pack);
+    moonEggBox(tablet, 0.25, 0.15, 0.012, 0, -0.06, 0.025, materials.tablet);
+  }
+
+  right.arm.rotation.set(options.rightArmX, 0, 0);
+  right.elbow.rotation.x = 0.18;
+  left.arm.rotation.set(-0.92, 0, sideSign(left) * 0.06);
+  left.elbow.rotation.x = options.working ? 1.05 : 1.18;
+  torso.rotation.x = options.torsoX;
+  torso.rotation.z = options.torsoZ || 0;
+  const head = helmet;
+
+  const state = {
+    root,
+    torso,
+    head,
+    rightArm: right.arm,
+    rightElbow: right.elbow,
+    leftArm: left.arm,
+    leftElbow: left.elbow,
+    baseYaw: options.yaw,
+    baseTorsoX: options.torsoX,
+    baseTorsoZ: options.torsoZ || 0,
+    baseHeadX: options.headX || 0,
+    baseHeadY: options.headY || 0,
+    baseArmX: options.rightArmX,
+    baseArmY: 0,
+    baseArmZ: 0,
+    baseElbowX: 0.18,
+    phase: options.phase || 0,
+    active: false,
+    start: 0,
+    startYaw: options.yaw,
+    targetYaw: options.yaw,
+    yawDelta: 0,
+    startTorsoX: options.torsoX,
+    startArmX: options.rightArmX,
+    startArmY: 0,
+    startArmZ: 0,
+    startElbowX: 0.18,
+    startHeadX: options.headX || 0,
+    startHeadY: options.headY || 0
+  };
+
+  function sideSign() { return -1; }
+
+  head.rotation.x = options.headX || 0;
+  head.rotation.y = options.headY || 0;
+  root.userData.moonAstronaut = state;
+  return state;
+}
+
+function createLunarRegolithTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#9b978b';
+  ctx.fillRect(0, 0, size, size);
+
+  const image = ctx.getImageData(0, 0, size, size);
+  const data = image.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 20;
+    data[i] = Math.max(0, Math.min(255, data[i] + n));
+    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
+    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n));
+  }
+  ctx.putImageData(image, 0, 0);
+
+  for (let i = 0; i < 34; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = 1.5 + Math.random() * 10;
+    const gradient = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, 0, x, y, r);
+    gradient.addColorStop(0, 'rgba(70,68,62,.22)');
+    gradient.addColorStop(0.68, 'rgba(115,111,103,.12)');
+    gradient.addColorStop(1, 'rgba(225,220,205,.16)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* very shallow large crater, soft enough to blend into the sphere */
+  const crater = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size * 0.42);
+  crater.addColorStop(0, 'rgba(62,60,54,.10)');
+  crater.addColorStop(0.52, 'rgba(74,71,64,.08)');
+  crater.addColorStop(0.70, 'rgba(229,224,209,.15)');
+  crater.addColorStop(0.78, 'rgba(218,213,198,.07)');
+  crater.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = crater;
+  ctx.fillRect(0, 0, size, size);
+
+  const fade = ctx.createRadialGradient(size / 2, size / 2, size * 0.22, size / 2, size / 2, size * 0.5);
+  fade.addColorStop(0, 'rgba(255,255,255,1)');
+  fade.addColorStop(0.72, 'rgba(255,255,255,1)');
+  fade.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function createSuitBumpTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y += 7) {
+    ctx.fillStyle = y % 14 === 0 ? 'rgba(180,180,180,.38)' : 'rgba(55,55,55,.18)';
+    ctx.fillRect(0, y, size, 1);
+    ctx.fillStyle = 'rgba(35,35,35,.22)';
+    ctx.fillRect(0, y + 1, size, 1);
+  }
+  for (let i = 0; i < 900; i++) {
+    const v = 60 + Math.random() * 120;
+    ctx.fillStyle = `rgba(${v},${v},${v},.12)`;
+    ctx.fillRect(Math.random() * size, Math.random() * size, 1, 1);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 3);
+  return texture;
+}
+
+function createMoonEasterEgg() {
+  moon.updateMatrixWorld(true);
+  const nearWorld = moon.position.clone().addScaledVector(MOON_DIRECTION, -MOON_RADIUS);
+  const nearLocal = moon.worldToLocal(nearWorld.clone()).normalize();
+  const reference = Math.abs(nearLocal.y) > 0.92 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const tangent = new THREE.Vector3().crossVectors(reference, nearLocal).normalize();
+  const bitangent = new THREE.Vector3().crossVectors(nearLocal, tangent).normalize();
+  const siteDirection = nearLocal.clone()
+    .addScaledVector(tangent, 0.034)
+    .addScaledVector(bitangent, 0.013)
+    .normalize();
+
+  const site = new THREE.Group();
+  site.position.copy(siteDirection).multiplyScalar(MOON_RADIUS + 0.35);
+  site.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), siteDirection);
+  moon.add(site);
+
+  const earthshine = new THREE.PointLight(0x93adc9, 170, 55, 2);
+  earthshine.position.set(0, 12, 15);
+  site.add(earthshine);
+  const earthshineDirectional = new THREE.DirectionalLight(0x9fb5cd, 0.42);
+  earthshineDirectional.position.set(8, 14, 18);
+  earthshineDirectional.target.position.set(0, 1.2, 0);
+  site.add(earthshineDirectional);
+  site.add(earthshineDirectional.target);
+
+  const materials = {
+    suit: new THREE.MeshStandardMaterial({ color: 0xd9d6c9, roughness: 0.76, metalness: 0.04, emissive: 0x20221f, emissiveIntensity: 0.52 }),
+    suitShade: new THREE.MeshStandardMaterial({ color: 0xb1aea4, roughness: 0.82, metalness: 0.03, emissive: 0x171916, emissiveIntensity: 0.4 }),
+    joint: new THREE.MeshStandardMaterial({ color: 0x2c302e, roughness: 0.68, metalness: 0.15 }),
+    pack: new THREE.MeshStandardMaterial({ color: 0xc9c6ba, roughness: 0.7, metalness: 0.06 }),
+    visor: new THREE.MeshStandardMaterial({ color: 0xc39a4b, roughness: 0.16, metalness: 0.96 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0x8e9690, roughness: 0.44, metalness: 0.65 }),
+    metalLight: new THREE.MeshStandardMaterial({ color: 0xb7beb7, roughness: 0.36, metalness: 0.72 }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xb98b3e, roughness: 0.32, metalness: 0.82 }),
+    solar: new THREE.MeshStandardMaterial({ color: 0x16243a, roughness: 0.3, metalness: 0.55 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x232725, roughness: 0.88, metalness: 0.06 }),
+    lens: new THREE.MeshStandardMaterial({ color: 0x101a1b, roughness: 0.2, metalness: 0.7 }),
+    dust: new THREE.MeshStandardMaterial({ color: 0x9c988c, roughness: 0.98, metalness: 0.01 }),
+    rock: new THREE.MeshStandardMaterial({ color: 0x77746b, roughness: 0.98, metalness: 0.01 }),
+    beacon: new THREE.MeshBasicMaterial({ color: 0xf0b36a, toneMapped: false }),
+    amber: new THREE.MeshStandardMaterial({ color: 0xc18a3d, emissive: 0x5f3b10, emissiveIntensity: 0.55, roughness: 0.4 }),
+    blue: new THREE.MeshStandardMaterial({ color: 0x3c637b, emissive: 0x132b3c, emissiveIntensity: 0.4, roughness: 0.5 }),
+    tablet: new THREE.MeshStandardMaterial({ color: 0x16302c, emissive: 0x4d9d88, emissiveIntensity: 0.32, roughness: 0.4 }),
+    flag: new THREE.MeshStandardMaterial({ color: 0xb43a32, roughness: 0.72, metalness: 0.02 }),
+    flagStar: new THREE.MeshStandardMaterial({ color: 0xf0c961, roughness: 0.66, metalness: 0.02 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x151918, roughness: 0.52, metalness: 0.28 }),
+    tire: new THREE.MeshStandardMaterial({ map: createTireTexture(), color: 0x2c302d, roughness: 0.94, metalness: 0.02 }),
+    roverDecal: new THREE.MeshBasicMaterial({ map: createRoverDecalTexture(), transparent: true, depthWrite: false })
+  };
+  const suitBump = createSuitBumpTexture();
+  materials.suit.bumpMap = suitBump;
+  materials.suit.bumpScale = 0.006;
+  materials.pack.bumpMap = suitBump;
+  materials.pack.bumpScale = 0.004;
+
+  const groundTexture = createLunarRegolithTexture();
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(11, 48),
+    new THREE.MeshStandardMaterial({
+      map: groundTexture,
+      transparent: true,
+      roughness: 0.99,
+      metalness: 0.01,
+      depthWrite: false
+    })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = 0.02;
+  site.add(ground);
+
+  for (const rockData of [
+    [-5.6, 0.18, 5.3, 0.5],
+    [5.8, 0.14, 5.1, 0.38],
+    [-6.7, 0.12, -3.4, 0.32],
+    [6.2, 0.17, -4.1, 0.46],
+    [1.9, 0.1, -6.5, 0.26]
+  ]) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rockData[3], 0), materials.rock);
+    rock.position.set(rockData[0], rockData[1], rockData[2]);
+    rock.rotation.set(rockData[0] * 0.3, rockData[2] * 0.2, 0);
+    site.add(rock);
+  }
+
+  const rover = buildMoonRover(materials);
+  rover.position.set(-3.0, 0, -1.1);
+  rover.rotation.y = 0.08;
+  site.add(rover);
+
+  const worker = buildMoonAstronaut(materials, {
+    x: -2.45,
+    z: 2.35,
+    yaw: 0.12,
+    torsoX: 0.52,
+    torsoZ: -0.035,
+    headX: 0.18,
+    headY: -0.12,
+    rightArmX: -0.24,
+    phase: 0.2
+  });
+  site.add(worker.root);
+
+  const observer = buildMoonAstronaut(materials, {
+    x: 2.35,
+    z: 2.25,
+    yaw: -0.18,
+    torsoX: 0.04,
+    torsoZ: 0.025,
+    headX: -0.04,
+    headY: 0.12,
+    rightArmX: 0.02,
+    phase: 2.1
+  });
+  site.add(observer.root);
+
+  const sampleBag = moonEggBox(site, 0.42, 0.18, 0.28, -3.3, 0.1, 0.85, materials.pack);
+  sampleBag.rotation.y = 0.4;
+
+  const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
+  for (const state of [worker, observer]) {
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(1.55, 8, 6), hitMaterial);
+    hit.position.y = 1.55;
+    state.root.add(hit);
+    moonEasterEgg.states.push(state);
+    moonEasterEgg.pickRoots.push(state.root);
+  }
+
+  moonEasterEgg.site = site;
+  moonEasterEgg.raycaster = new THREE.Raycaster();
+  moonEasterEgg.pointer = new THREE.Vector2();
+
+  const onPointerDown = (event) => {
+    if (event.button !== 0 || (cameraMode !== 'moon' && cameraMode !== 'moonSurface')) return;
+    moonEasterEgg.pointerDown = { x: event.clientX, y: event.clientY, time: performance.now() };
+  };
+  const onPointerUp = (event) => {
+    if (event.button !== 0 || (cameraMode !== 'moon' && cameraMode !== 'moonSurface') || !moonEasterEgg.pointerDown) return;
+    const moved = Math.hypot(event.clientX - moonEasterEgg.pointerDown.x, event.clientY - moonEasterEgg.pointerDown.y);
+    const elapsedMs = performance.now() - moonEasterEgg.pointerDown.time;
+    moonEasterEgg.pointerDown = null;
+    if (moved > 7 || elapsedMs > 700) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    moonEasterEgg.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    moonEasterEgg.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    moonEasterEgg.raycaster.setFromCamera(moonEasterEgg.pointer, camera);
+    const hits = moonEasterEgg.raycaster.intersectObjects(moonEasterEgg.pickRoots, true);
+    if (!hits.length) return;
+    let node = hits[0].object;
+    while (node && !node.userData.moonAstronaut) node = node.parent;
+    if (node) triggerMoonAstronautSalute(node.userData.moonAstronaut);
+  };
+  moonEasterEgg.onPointerDown = onPointerDown;
+  moonEasterEgg.onPointerUp = onPointerUp;
+  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  renderer.domElement.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pagehide', disposeMoonEasterEgg, { once: true });
+}
+
+function triggerMoonAstronautSalute(state) {
+  if (!state || state.active) return;
+  const now = performance.now();
+  if (now - moonEasterEgg.lastClickAt < 3000) return;
+  moonEasterEgg.lastClickAt = now;
+
+  state.active = true;
+  state.start = now / 1000;
+  state.startYaw = state.root.rotation.y;
+  state.startTorsoX = state.torso.rotation.x;
+  state.startHeadX = state.head.rotation.x;
+  state.startHeadY = state.head.rotation.y;
+  state.startArmX = state.rightArm.rotation.x;
+  state.startArmY = state.rightArm.rotation.y;
+  state.startArmZ = state.rightArm.rotation.z;
+  state.startElbowX = state.rightElbow.rotation.x;
+
+  const localCamera = state.root.parent.worldToLocal(camera.position.clone());
+  const dx = localCamera.x - state.root.position.x;
+  const dz = localCamera.z - state.root.position.z;
+  state.targetYaw = Math.hypot(dx, dz) > 0.0001
+    ? Math.atan2(dx, dz)
+    : state.baseYaw;
+  state.yawDelta = Math.atan2(
+    Math.sin(state.targetYaw - state.startYaw),
+    Math.cos(state.targetYaw - state.startYaw)
+  );
+
+  showMoonConsoleLog('ASTRONAUT: Salute to space station');
+}
+
+function showMoonConsoleLog(text) {
+  const log = dom('consoleLog');
+  if (!log) return;
+  log.textContent = text;
+  log.classList.add('is-visible');
+  window.clearTimeout(moonEasterEgg.logTimer);
+  moonEasterEgg.logTimer = window.setTimeout(() => {
+    log.classList.remove('is-visible');
+  }, 2800);
+}
+
+function updateMoonEasterEgg(nowMs) {
+  if (moonEasterEgg.disposed) return;
+  const now = nowMs / 1000;
+  const turn = 0.45;
+  const hold = 2.5;
+  const back = 0.55;
+  const total = turn + hold + back;
+
+  for (const state of moonEasterEgg.states) {
+    if (!state.active) {
+      state.torso.rotation.x = state.baseTorsoX + Math.sin(now * 0.55 + state.phase) * 0.007;
+      state.head.rotation.y = state.baseHeadY + Math.sin(now * 0.34 + state.phase * 1.7) * 0.055;
+      state.rightArm.rotation.x = state.baseArmX + Math.sin(now * 0.6 + state.phase) * 0.016;
+      continue;
+    }
+
+    const t = now - state.start;
+    let p;
+    if (t < turn) {
+      p = moonEggSmooth(t / turn);
+    } else if (t < turn + hold) {
+      p = 1;
+    } else if (t < total) {
+      p = 1 - moonEggSmooth((t - turn - hold) / back);
+    } else {
+      state.active = false;
+      state.root.rotation.y = state.baseYaw;
+      state.torso.rotation.x = state.baseTorsoX;
+      state.head.rotation.x = state.baseHeadX;
+      state.head.rotation.y = state.baseHeadY;
+      state.rightArm.rotation.x = state.baseArmX;
+      state.rightArm.rotation.y = state.baseArmY;
+      state.rightArm.rotation.z = state.baseArmZ;
+      state.rightElbow.rotation.x = state.baseElbowX;
+      continue;
+    }
+
+    state.root.rotation.y = state.startYaw + state.yawDelta * p;
+    state.torso.rotation.x = THREE.MathUtils.lerp(state.startTorsoX, 0.02, p);
+    state.head.rotation.x = THREE.MathUtils.lerp(state.startHeadX, 0.0, p);
+    state.head.rotation.y = THREE.MathUtils.lerp(state.startHeadY, 0.0, p);
+    state.rightArm.rotation.x = THREE.MathUtils.lerp(state.startArmX, 0.12, p);
+    state.rightArm.rotation.y = THREE.MathUtils.lerp(state.startArmY, 0.0, p);
+    state.rightArm.rotation.z = THREE.MathUtils.lerp(state.startArmZ, -2.18, p);
+    state.rightElbow.rotation.x = THREE.MathUtils.lerp(state.startElbowX, 1.02, p);
+  }
+}
+
+function disposeMoonEasterEgg() {
+  if (moonEasterEgg.disposed) return;
+  moonEasterEgg.disposed = true;
+  window.clearTimeout(moonEasterEgg.logTimer);
+  if (moonEasterEgg.onPointerDown) renderer.domElement.removeEventListener('pointerdown', moonEasterEgg.onPointerDown);
+  if (moonEasterEgg.onPointerUp) renderer.domElement.removeEventListener('pointerup', moonEasterEgg.onPointerUp);
+  if (moonEasterEgg.site) {
+    const geometries = new Set();
+    const materialsToDispose = new Set();
+    const texturesToDispose = new Set();
+    moonEasterEgg.site.traverse((object) => {
+      if (object.geometry) geometries.add(object.geometry);
+      if (object.material) {
+        const list = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of list) {
+          materialsToDispose.add(material);
+          for (const key of ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap']) {
+            if (material[key]) texturesToDispose.add(material[key]);
+          }
+        }
+      }
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const texture of texturesToDispose) texture.dispose();
+    for (const material of materialsToDispose) material.dispose();
+    moon.remove(moonEasterEgg.site);
+    moonEasterEgg.site = null;
+  }
+  moonEasterEgg.states = [];
+  moonEasterEgg.pickRoots = [];
+}
+
+createMoonEasterEgg();
+
 lensflare.addElement(new LensflareElement(flareMain, 380, 0, 0xfff0d2));
 lensflare.addElement(new LensflareElement(flareDot, 28, 0.58, 0xffd9a3));
 
@@ -3254,6 +3955,9 @@ function setCameraMode(mode) {
   } else if (mode === 'moon') {
     controls.minDistance = 500;
     controls.maxDistance = 120000;
+  } else if (mode === 'moonSurface') {
+    controls.minDistance = 8;
+    controls.maxDistance = 220;
   } else if (mode === 'cabin') {
     controls.minDistance = CABIN_CAMERA_MIN;
     controls.maxDistance = CABIN_CAMERA_MAX;
@@ -3269,6 +3973,17 @@ function getMoonView() {
     position: MOON_DIRECTION.clone().multiplyScalar(2500),
     target: MOON_DIRECTION.clone().multiplyScalar(MOON_VISUAL_DISTANCE)
   };
+}
+
+/* 月面近景机位：把镜头放到彩蛋作业区上空，仍属于月亮/月球模式 */
+function getMoonSurfaceView() {
+  if (!moonEasterEgg.site) return getMoonView();
+  moonEasterEgg.site.updateMatrixWorld(true);
+  const sitePosition = new THREE.Vector3();
+  moonEasterEgg.site.getWorldPosition(sitePosition);
+  const viewPosition = moonEasterEgg.site.localToWorld(new THREE.Vector3(10, 9, 14));
+  const viewTarget = moonEasterEgg.site.localToWorld(new THREE.Vector3(0, 1.4, 0));
+  return { position: viewPosition, target: viewTarget };
 }
 
 /* 地球主体机位：固定在地球外侧，目标锁定地心，空间站保留为远处小尺度剪影 */
@@ -3672,7 +4387,7 @@ let cameraTransition = null;
 function flyToView(name) {
   if (!name) return;
   exitDialogueMode();
-  moonActive = name === 'moon';
+  moonActive = name === 'moon' || name === 'moonSurface';
   document.body.classList.toggle('moon-active', moonActive);
   let toPosition;
   let toTarget;
@@ -3684,6 +4399,12 @@ function flyToView(name) {
     toTarget = moonView.target;
     toFov = 1.6;
     nextMode = 'moon';
+  } else if (name === 'moonSurface') {
+    const surfaceView = getMoonSurfaceView();
+    toPosition = surfaceView.position;
+    toTarget = surfaceView.target;
+    toFov = 34;
+    nextMode = 'moonSurface';
   } else if (name === 'earthFocus') {
     const focus = getEarthFocusView();
     toPosition = focus.position;
@@ -4355,7 +5076,7 @@ function updateCameraAndStation(dt) {
       controls.update();
       if (finishedMode === 'cabin' && !IS_MOBILE) focusScreenInput();
     }
-  } else if (cameraMode === 'earth' || cameraMode === 'moon') {
+  } else if (cameraMode === 'earth' || cameraMode === 'moon' || cameraMode === 'moonSurface') {
     controls.update();
   } else {
     stationFollowDelta.subVectors(station.position, lastStationPosition);
@@ -4373,6 +5094,7 @@ function animate() {
 
   updateCameraAndStation(dt);
   updateDebris(dt);
+  updateMoonEasterEgg(performance.now());
 
   earthSpinGroup.rotation.y += state.earthSpin * dt;
   cloudSpinGroup.rotation.y += state.cloudDrift * dt;

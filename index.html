@@ -3882,14 +3882,22 @@ authCodeForm?.addEventListener('submit', async (event) => {
   if (authVerify) authVerify.disabled = true;
   setAuthStatus('正在验证…');
   try {
-    const { data, error } = await authClient.auth.verifyOtp({
+    let result = await authClient.auth.verifyOtp({
       email: pendingAuthEmail,
       token,
       type: 'email'
     });
-    if (error) throw error;
-    if (data?.user) {
-      authUser = data.user;
+    if (result.error) {
+      // New accounts receive the "Confirm signup" template token instead.
+      result = await authClient.auth.verifyOtp({
+        email: pendingAuthEmail,
+        token,
+        type: 'signup'
+      });
+    }
+    if (result.error) throw result.error;
+    if (result.data?.user) {
+      authUser = result.data.user;
       updateAuthUI();
       closeAuthModal();
       void refreshCredits();
